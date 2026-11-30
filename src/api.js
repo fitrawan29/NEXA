@@ -1773,6 +1773,26 @@ export { supabaseClient };
           }
 
           // ================= GURU =================
+          case 'get_active_exam_tokens': {
+            if (!payload.npsn) return { status: 'error', message: 'NPSN diperlukan.' };
+            const now = await getTrueNow();
+            const nowIso = now.toISOString();
+            const { data: activeRows, error: activeErr } = await supabaseClient
+              .from('jadwal')
+              .select('id_jadwal, id_mapel, target_kelas, waktu_mulai, waktu_selesai, token_aktif, last_update_token, durasi_token_menit, mata_pelajaran(nama_mapel)')
+              .eq('npsn', payload.npsn)
+              .lte('waktu_mulai', nowIso)
+              .gte('waktu_selesai', nowIso)
+              .order('waktu_mulai', { ascending: true });
+
+            if (activeErr) return { status: 'error', message: activeErr.message };
+            const processedActive = await processJadwalData(activeRows || [], now);
+            return {
+              status: 'success',
+              data: processedActive
+            };
+          }
+
           case 'get_jadwal_pengawas': {
             let q = supabaseClient.from('jadwal').select('*, mata_pelajaran(nama_mapel)').eq('npsn', payload.npsn);
             let teacherAlloc = null;

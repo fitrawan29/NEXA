@@ -1,5 +1,5 @@
 import { fetchAPI, getTrueNow, get_default_skema_sekolah, get_admin_skema_mapel, isClassMatching, isUniversalAlloc, splitCompoundTargets, cleanTokens, normalizeGrade } from '../api.js';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import ModalPeriksaUraian from '../components/ModalPeriksaUraian.jsx';
@@ -57,6 +57,8 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   // Primary Collections State
   // =========================================================================
   const [dataJadwal, setDataJadwal] = useState([]);
+  const [activeExamTokens, setActiveExamTokens] = useState([]);
+  const activeTokensTimerRef = useRef(null);
   const [dataAnalisis, setDataAnalisis] = useState([]);
   const [isAnalisisModalOpen, setIsAnalisisModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -211,6 +213,27 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   // =========================================================================
   // Data Fetching
   // =========================================================================
+  const syncActiveTokensState = useCallback((activeList) => {
+    setActiveExamTokens(activeList);
+    const activeMap = new Map(activeList.map(item => [item.id_jadwal, item]));
+    setDataJadwal(prev => prev.map(j => {
+      const updated = activeMap.get(j.id_jadwal);
+      return updated
+        ? { ...j, token: updated.token, token_aktif: updated.token_aktif, last_update_token: updated.last_update_token, status_ujian: updated.status_ujian }
+        : j;
+    }));
+  }, []);
+
+  const refreshActiveTokens = useCallback(() => {
+    if (!user?.npsn) return;
+    if (activeTokensTimerRef.current) clearTimeout(activeTokensTimerRef.current);
+    activeTokensTimerRef.current = setTimeout(() => {
+      api('get_active_exam_tokens', {}).then(res => {
+        if (res.status === 'success') syncActiveTokensState(res.data || []);
+      }).catch(() => {});
+    }, 1500);
+  }, [user?.npsn, syncActiveTokensState]);
+
   const fetchData = async () => {
     if (!user?.npsn || !guruId) return;
     const reqId = ++fetchReqIdRef.current;
@@ -221,12 +244,18 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       if (resKelas.status === 'success') setDataKelas(resKelas.data || []);
 
       if (activeTab === 'dashboard' || activeTab === 'akun' || activeTab === 'hasil' || activeTab === 'pemeriksaan' || activeTab === 'analisis_soal') {
-        const resMapel = await api('get_mapel_guru', { id_guru: guruId });
+        const requests = [
+          api('get_mapel_guru', { id_guru: guruId }),
+          api('get_jadwal_pengawas', { id_guru: guruId })
+        ];
+        if (activeTab === 'dashboard') {
+          requests.push(api('get_active_exam_tokens', {}));
+        }
+        const [resMapel, resJadwal, resActiveTokens] = await Promise.all(requests);
         if (reqId !== fetchReqIdRef.current) return;
         if (resMapel.status === 'success') setDataMapel(resMapel.data || []);
-        const resJadwal = await api('get_jadwal_pengawas', { id_guru: guruId });
-        if (reqId !== fetchReqIdRef.current) return;
         if (resJadwal.status === 'success') setDataJadwal(resJadwal.data || []);
+        if (resActiveTokens && resActiveTokens.status === 'success') setActiveExamTokens(resActiveTokens.data || []);
       } else if (activeTab === 'bank_soal') {
         const [res, resJadwal] = await Promise.all([
           api('get_mapel_guru', { id_guru: guruId }),
@@ -252,11 +281,20 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     fetchData();
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      api('get_jadwal_pengawas', { id_guru: guruId }).then(resJadwal => {
-        if (resJadwal.status === 'success') setDataJadwal(resJadwal.data || []);
-      }).catch(() => {});
+      if (activeTab === 'dashboard') {
+        api('get_active_exam_tokens', {}).then(res => {
+          if (res.status === 'success') syncActiveTokensState(res.data || []);
+        }).catch(() => {});
+      } else {
+        api('get_jadwal_pengawas', { id_guru: guruId }).then(resJadwal => {
+          if (resJadwal.status === 'success') setDataJadwal(resJadwal.data || []);
+        }).catch(() => {});
+      }
     }, 60000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (activeTokensTimerRef.current) clearTimeout(activeTokensTimerRef.current);
+    };
   }, [activeTab, selectedMapel]);
 
   useEffect(() => {
@@ -1666,6 +1704,55 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                 {/* Right Column (lg:col-span-5): Quick Actions & Live Exam HUD */}
                 <div className="lg:col-span-5 space-y-3.5 sm:space-y-4">
+                  {/* Token Ujian Aktif (Semua Mata Pelajaran) */}
+                  <div className="bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-2.5">
+                    <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-700/60">
+                      <h4 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400 text-base">vpn_key</span>
+                        Token Ujian Aktif (Semua Mapel)
+                      </h4>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                        {activeExamTokens.length} Aktif
+                      </span>
+                    </div>
+                    {activeExamTokens.length > 0 ? (
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                        {activeExamTokens.map(j => (
+                          <div key={j.id_jadwal} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{j.nama_mapel || '-'}</p>
+                              <p className="text-[10px] text-slate-500 truncate">
+                                Kelas: {j.target_kelas || '-'} • {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} - {j.waktu_selesai ? new Date(j.waktu_selesai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span className="text-[10px] text-slate-500">Token:</span>
+                                <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                                  {j.token || j.token_aktif || '-'}
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(j.token || j.token_aktif || '');
+                                    showMessage('Disalin', 'Token ujian berhasil disalin!', 'success');
+                                  }}
+                                  className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                                  title="Salin Token"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">content_copy</span>
+                                </button>
+                                <TokenCountdown lastUpdate={j.last_update_token} intervalMinutes={j.durasi_token_menit || 5} onExpire={refreshActiveTokens} />
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                              AKTIF
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 py-2">Belum ada ujian yang sedang aktif saat ini.</p>
+                    )}
+                  </div>
+
                   {/* Jadwal Ujian Saya (dari Admin) */}
                   <div className="bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-2.5">
                     <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-700/60">
@@ -1700,7 +1787,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                   >
                                     <span className="material-symbols-outlined text-[14px]">content_copy</span>
                                   </button>
-                                  <TokenCountdown lastUpdate={j.last_update_token} intervalMinutes={j.durasi_token_menit || 5} onExpire={() => fetchData()} />
+                                  <TokenCountdown lastUpdate={j.last_update_token} intervalMinutes={j.durasi_token_menit || 5} onExpire={refreshActiveTokens} />
                                 </div>
                               )}
                             </div>
