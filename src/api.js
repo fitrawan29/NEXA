@@ -2604,18 +2604,26 @@ export { supabaseClient };
             const { data: jadwal } = await supabaseClient.from('jadwal').select('id_mapel, npsn, batas_pelanggaran, mata_pelajaran(nama_mapel, agama)').eq('id_jadwal', payload.id_jadwal).single();
             if (!jadwal) return { status: 'error', message: 'Jadwal tidak ditemukan' };
             const effectiveNpsn = payload.npsn || jadwal.npsn;
-            const soalColumns = isPrivileged
-              ? 'id_soal, id_mapel, npsn, tipe_soal, pertanyaan, opsi, kunci_jawaban, bobot, gambar, id_narasi, sub_mapel'
-              : 'id_soal, id_mapel, npsn, tipe_soal, pertanyaan, opsi, bobot, gambar, id_narasi, sub_mapel';
-            ({ data, error } = await executeSoalOrderWithFallback((useUrutan) => {
+            const buildSoalColumns = (includeSubMapel) => {
+              const baseCols = isPrivileged
+                ? 'id_soal, id_mapel, npsn, tipe_soal, pertanyaan, opsi, kunci_jawaban, bobot, gambar, id_narasi'
+                : 'id_soal, id_mapel, npsn, tipe_soal, pertanyaan, opsi, bobot, gambar, id_narasi';
+              return includeSubMapel ? `${baseCols}, sub_mapel` : baseCols;
+            };
+            const fetchSoalRows = (includeSubMapel) => executeSoalOrderWithFallback((useUrutan) => {
               let q = supabaseClient
                 .from('soal_ujian')
-                .select(soalColumns)
+                .select(buildSoalColumns(includeSubMapel))
                 .eq('id_mapel', jadwal.id_mapel)
                 .eq('npsn', effectiveNpsn);
               if (useUrutan) q = q.order('urutan', { ascending: true });
               return q.order('id_soal', { ascending: true });
-            }));
+            });
+            ({ data, error } = await fetchSoalRows(true));
+            if (error && /sub_mapel/i.test(String(error.message || '')) && /(schema cache|does not exist|column)/i.test(String(error.message || ''))) {
+              console.warn("[NEXA] Kolom 'sub_mapel' belum ada di tabel soal_ujian, fallback tanpa sub_mapel.");
+              ({ data, error } = await fetchSoalRows(false));
+            }
             if (error) return { status: 'error', message: error.message };
             
             // Format opsi
