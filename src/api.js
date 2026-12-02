@@ -875,17 +875,19 @@ export { supabaseClient };
             }
 
             let schoolGasWebhook = '';
+            let schoolLogo = '';
             if (payload.npsn) {
               try {
                 const { data: sch } = await supabaseClient
                   .from('sekolah')
-                  .select('status, gas_drive_webhook')
+                  .select('status, gas_drive_webhook, logo_sekolah')
                   .eq('npsn', payload.npsn)
                   .maybeSingle();
                 if (sch && String(sch.status || '').toUpperCase() === 'SUSPENDED') {
                   return { status: 'error', message: 'Akses sekolah sedang ditangguhkan (SUSPENDED). Hubungi Super Admin.' };
                 }
                 schoolGasWebhook = sch?.gas_drive_webhook || '';
+                schoolLogo = sch?.logo_sekolah || '';
               } catch (_) {
                 const { data: sch } = await supabaseClient
                   .from('sekolah')
@@ -968,6 +970,7 @@ export { supabaseClient };
             data.role = payload.role;
             if (payload.role === 'admin') {
               data.gas_drive_webhook = schoolGasWebhook;
+              data.logo_sekolah = schoolLogo;
             }
             return { status: 'success', data };
           }
@@ -1049,6 +1052,7 @@ export { supabaseClient };
           case 'update_sekolah': {
             const updateFields = { nama_sekolah: payload.nama_sekolah };
             if (payload.gas_drive_webhook !== undefined) updateFields.gas_drive_webhook = payload.gas_drive_webhook;
+            if (payload.logo_sekolah !== undefined) updateFields.logo_sekolah = payload.logo_sekolah;
             ({ error } = await supabaseClient.from('sekolah').update(updateFields).eq('npsn', payload.npsn));
             if (error) return { status: 'error', message: error.message };
             return { status: 'success', message: 'Sekolah berhasil diperbarui.' };
@@ -1078,6 +1082,53 @@ export { supabaseClient };
                 .eq('npsn', npsn);
               if (updErr) return { status: 'error', message: updErr.message };
               return { status: 'success', message: 'URL Webhook Google Drive berhasil disimpan.' };
+            } catch (err) {
+              return { status: 'error', message: err.message };
+            }
+          }
+          case 'get_logo_sekolah': {
+            const targetNpsn = payload.npsn;
+            if (!targetNpsn) return { status: 'success', logo_sekolah: '' };
+            try {
+              const { data: sch, error: schErr } = await supabaseClient
+                .from('sekolah')
+                .select('logo_sekolah')
+                .eq('npsn', targetNpsn)
+                .maybeSingle();
+              if (schErr) return { status: 'success', logo_sekolah: '' };
+              return { status: 'success', logo_sekolah: sch?.logo_sekolah || '' };
+            } catch (_) {
+              return { status: 'success', logo_sekolah: '' };
+            }
+          }
+          case 'update_logo_sekolah': {
+            const { npsn, logo_sekolah } = payload;
+            if (!npsn) return { status: 'error', message: 'NPSN sekolah diperlukan.' };
+            const cleanedLogo = typeof logo_sekolah === 'string' ? logo_sekolah.trim() : '';
+            if (cleanedLogo) {
+              const isValidSource =
+                cleanedLogo.startsWith('data:image/') ||
+                cleanedLogo.startsWith('https://') ||
+                cleanedLogo.startsWith('http://') ||
+                cleanedLogo.startsWith('/');
+              if (!isValidSource) {
+                return { status: 'error', message: 'Format logo sekolah tidak valid.' };
+              }
+              if (cleanedLogo.length > 250000) {
+                return { status: 'error', message: 'Ukuran logo terlalu besar. Gunakan gambar yang lebih kecil.' };
+              }
+            }
+            try {
+              const { error: updErr } = await supabaseClient
+                .from('sekolah')
+                .update({ logo_sekolah: cleanedLogo || null })
+                .eq('npsn', npsn);
+              if (updErr) return { status: 'error', message: updErr.message };
+              return {
+                status: 'success',
+                logo_sekolah: cleanedLogo,
+                message: cleanedLogo ? 'Logo sekolah berhasil disimpan.' : 'Logo sekolah berhasil dihapus.'
+              };
             } catch (err) {
               return { status: 'error', message: err.message };
             }

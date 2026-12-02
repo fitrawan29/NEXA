@@ -364,7 +364,27 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
       };
 
       const handleUpdateUser = (fields) => {
-        setUser(prev => prev ? ({ ...prev, ...fields }) : prev);
+        setUser(prev => {
+          const next = prev ? ({ ...prev, ...fields }) : prev;
+          if (fields && fields.logo_sekolah !== undefined && next?.npsn) {
+            const targetNpsn = cleanNpsn(next.npsn);
+            setDaftarSekolah(prevList => {
+              const updatedList = prevList.map(s =>
+                cleanNpsn(s.npsn) === targetNpsn ? { ...s, logo_sekolah: fields.logo_sekolah || null } : s
+              );
+              try {
+                if (typeof localStorage !== 'undefined' && updatedList.length > 0) {
+                  localStorage.setItem(
+                    SEKOLAH_CACHE_KEY,
+                    JSON.stringify({ ts: Date.now(), data: updatedList })
+                  );
+                }
+              } catch (_) {}
+              return updatedList;
+            });
+          }
+          return next;
+        });
       };
 
       const renderView = () => {

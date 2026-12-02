@@ -2,6 +2,7 @@ import { fetchAPI, getTrueNow, get_default_skema_sekolah, save_default_skema_sek
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
+import { SORT_HASIL_OPTIONS, sortHasilSiswaList } from '../utils/sortHasil.js';
 import {
   decodeNexaBundle,
   verifyNexaBundleChecksum,
@@ -123,6 +124,11 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
   const [isSavingWebhook, setIsSavingWebhook] = useState(false);
 
+  // Pengaturan Logo Sekolah (Halaman Login)
+  const [schoolLogo, setSchoolLogo] = useState(user?.logo_sekolah || '');
+  const [schoolLogoDraft, setSchoolLogoDraft] = useState(user?.logo_sekolah || '');
+  const [isSavingSchoolLogo, setIsSavingSchoolLogo] = useState(false);
+
   useEffect(() => {
     if (!user?.npsn) return;
     let active = true;
@@ -135,6 +141,15 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         if (onUpdateUser && user.gas_drive_webhook !== remoteUrl) {
           onUpdateUser({ gas_drive_webhook: remoteUrl });
         }
+      }
+    }).catch(() => {});
+    api('get_logo_sekolah', { npsn: user.npsn }).then((res) => {
+      if (!active || res?.status !== 'success') return;
+      const remoteLogo = (res.logo_sekolah || '').trim();
+      setSchoolLogo(remoteLogo);
+      setSchoolLogoDraft(remoteLogo);
+      if (onUpdateUser && (user.logo_sekolah || '') !== remoteLogo) {
+        onUpdateUser({ logo_sekolah: remoteLogo });
       }
     }).catch(() => {});
     return () => { active = false; };
@@ -216,6 +231,29 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
     data: [],
     isLoading: false
   });
+  const [sortDetailHasil, setSortDetailHasil] = useState('nilai_desc');
+
+  const exportLegerAdminToExcel = (jadwal, rawList, sortBy = sortDetailHasil) => {
+    const sorted = sortHasilSiswaList(rawList || [], sortBy);
+    if (sorted.length === 0) {
+      showMessage('Info', 'Belum ada peserta yang menyelesaikan ujian ini.', 'info');
+      return;
+    }
+    const rows = sorted.map((r, idx) => ({
+      No: idx + 1,
+      NISN: r.nisn,
+      Nama: r.nama_lengkap,
+      Kelas: `${r.angkatan || ''} ${r.kelas_paralel || ''}`.trim(),
+      Nilai_Objektif: r.nilai_auto || 0,
+      Nilai_Uraian: r.nilai_uraian ?? 'Belum Dinilai',
+      Total_Nilai: r.total_nilai,
+      Status: r.is_blocked ? 'TERBLOKIR' : (r.belum_dikoreksi ? 'MENUNGGU KOREKSI' : 'FINAL')
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Leger Nilai');
+    XLSX.writeFile(wb, `Leger_${jadwal.nama_mapel}_${jadwal.target_kelas}.xlsx`.replace(/\s+/g, '_'));
+  };
 
   // Direct file upload replaces Dicebear preset avatars
 
@@ -6977,6 +7015,107 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   <span className="material-symbols-outlined text-slate-400">chevron_right</span>
                 </button>
 
+                {/* Pengaturan Logo Sekolah (Halaman Login) */}
+                <div className="w-full bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-3">
+                  <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-700 pb-2">
+                    <span className="material-symbols-outlined text-primary text-xl">account_balance</span>
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-800 dark:text-white">Logo Sekolah (Halaman Login)</h4>
+                      <p className="text-[11px] text-slate-500">Menggantikan monogram inisial sekolah pada halaman masuk</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+                      {schoolLogoDraft ? (
+                        <img src={schoolLogoDraft} alt="Preview Logo Sekolah" className="w-full h-full object-contain" />
+                      ) : (
+                        <span className="material-symbols-outlined text-2xl text-slate-400">account_balance</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Format PNG (transparan disarankan) atau JPG. Otomatis dikompresi agar tetap ringan saat login.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="cursor-pointer px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                          <span className="material-symbols-outlined text-[16px]">upload</span>
+                          <span>{schoolLogoDraft ? 'Ganti Logo' : 'Pilih Logo'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              try {
+                                const dataUrl = await compressImageFile(file, 256, 256, 0.85);
+                                setSchoolLogoDraft(dataUrl);
+                              } catch (err) {
+                                showMessage('Gagal Memuat Gambar', err.message || 'Berkas gambar tidak valid.', 'error');
+                              }
+                            }}
+                          />
+                        </label>
+                        {schoolLogoDraft && (
+                          <button
+                            type="button"
+                            onClick={() => setSchoolLogoDraft('')}
+                            className="px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-slate-400">
+                      {schoolLogoDraft !== schoolLogo
+                        ? 'Perubahan belum disimpan'
+                        : schoolLogo
+                        ? 'Logo aktif di halaman login'
+                        : 'Menggunakan monogram bawaan'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isSavingSchoolLogo || schoolLogoDraft === schoolLogo}
+                      onClick={async () => {
+                        if (!user?.npsn) return;
+                        setIsSavingSchoolLogo(true);
+                        try {
+                          const res = await api('update_logo_sekolah', {
+                            npsn: user.npsn,
+                            logo_sekolah: schoolLogoDraft
+                          });
+                          if (res?.status !== 'success') {
+                            throw new Error(res?.message || 'Gagal menyimpan logo sekolah.');
+                          }
+                          const savedLogo = (res.logo_sekolah || '').trim();
+                          setSchoolLogo(savedLogo);
+                          setSchoolLogoDraft(savedLogo);
+                          if (onUpdateUser) onUpdateUser({ logo_sekolah: savedLogo });
+                          showMessage(
+                            'Berhasil',
+                            savedLogo
+                              ? 'Logo sekolah berhasil disimpan dan akan tampil di halaman login.'
+                              : 'Logo sekolah dihapus. Halaman login kembali menggunakan monogram bawaan.',
+                            'success'
+                          );
+                        } catch (err) {
+                          showMessage('Gagal', err.message || 'Gagal menyimpan logo sekolah.', 'error');
+                        } finally {
+                          setIsSavingSchoolLogo(false);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      {isSavingSchoolLogo ? 'Menyimpan...' : 'Simpan Logo'}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Pengaturan Integrasi Google Drive Webhook (Menggantikan KOP Sekolah) */}
                 <div className="w-full bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-3">
                   <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-700 pb-2">
@@ -7090,14 +7229,29 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   <h3 className="font-bold text-base text-slate-800 dark:text-white">Rekap Nilai & Progres Koreksi Guru</h3>
                   <p className="text-xs text-slate-500">Pantau status koreksi uraian guru pengampu dan ekspor leger nilai sekolah.</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => fetchData('hasil')}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 self-start"
-                >
-                  <span className="material-symbols-outlined text-base">refresh</span>
-                  <span>Muat Ulang</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                  <div className="relative">
+                    <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">swap_vert</span>
+                    <select
+                      aria-label="Urutkan leger nilai"
+                      value={sortDetailHasil}
+                      onChange={(e) => setSortDetailHasil(e.target.value)}
+                      className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-7 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary/40"
+                    >
+                      {SORT_HASIL_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchData('hasil')}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-base">refresh</span>
+                    <span>Muat Ulang</span>
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-x-auto">
@@ -7163,20 +7317,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                                 const res = await api('get_hasil_ujian', { id_jadwal: item.id_jadwal, npsn: user.npsn });
                                 setIsLoading(false);
                                 if (res.status === 'success' && (res.data || []).length > 0) {
-                                  const rows = res.data.map((r, idx) => ({
-                                    No: idx + 1,
-                                    NISN: r.nisn,
-                                    Nama: r.nama_lengkap,
-                                    Kelas: `${r.angkatan || ''} ${r.kelas_paralel || ''}`.trim(),
-                                    Nilai_Objektif: r.nilai_auto || 0,
-                                    Nilai_Uraian: r.nilai_uraian ?? 'Belum Dinilai',
-                                    Total_Nilai: r.total_nilai,
-                                    Status: r.is_blocked ? 'TERBLOKIR' : (r.belum_dikoreksi ? 'MENUNGGU KOREKSI' : 'FINAL')
-                                  }));
-                                  const ws = XLSX.utils.json_to_sheet(rows);
-                                  const wb = XLSX.utils.book_new();
-                                  XLSX.utils.book_append_sheet(wb, ws, 'Leger Nilai');
-                                  XLSX.writeFile(wb, `Leger_${item.nama_mapel}_${item.target_kelas}.xlsx`.replace(/\s+/g, '_'));
+                                  exportLegerAdminToExcel(item, res.data, sortDetailHasil);
                                 } else {
                                   showMessage('Info', 'Belum ada peserta yang menyelesaikan ujian ini.', 'info');
                                 }
@@ -7379,7 +7520,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       {detailHasilModal.isOpen && (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-4xl shadow-2xl p-5 sm:p-6 relative border border-slate-200 dark:border-slate-700 animate-scale-up max-h-[90vh] flex flex-col">
-            <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 dark:border-slate-700">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-700">
               <div>
                 <h3 className="font-bold text-base sm:text-lg text-slate-800 dark:text-white">
                   Rincian Nilai Siswa - {detailHasilModal.jadwal?.nama_mapel}
@@ -7388,13 +7529,38 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   Kelas: {detailHasilModal.jadwal?.target_kelas} | Guru: {detailHasilModal.jadwal?.nama_guru}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailHasilModal({ isOpen: false, jadwal: null, data: [], isLoading: false })}
-                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <span className="material-symbols-outlined text-sm">close</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">swap_vert</span>
+                  <select
+                    aria-label="Urutkan rincian nilai siswa"
+                    value={sortDetailHasil}
+                    onChange={(e) => setSortDetailHasil(e.target.value)}
+                    className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-7 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary/40"
+                  >
+                    {SORT_HASIL_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+                {detailHasilModal.data.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => exportLegerAdminToExcel(detailHasilModal.jadwal, detailHasilModal.data, sortDetailHasil)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm transition-all"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">download</span>
+                    <span>Leger Excel</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDetailHasilModal({ isOpen: false, jadwal: null, data: [], isLoading: false })}
+                  className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-sm">close</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto">
@@ -7423,7 +7589,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
-                      {detailHasilModal.data.map((r, idx) => (
+                      {sortHasilSiswaList(detailHasilModal.data, sortDetailHasil).map((r, idx) => (
                         <tr key={r.id_log || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/30">
                           <td className="p-2.5 text-center text-slate-500">{idx + 1}</td>
                           <td className="p-2.5 font-semibold text-slate-800 dark:text-white">{r.nama_lengkap}</td>

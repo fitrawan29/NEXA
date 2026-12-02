@@ -94,6 +94,7 @@ const LoginView = ({
   handleSyaratKetentuan,
 }) => {
   const isDesktop = useIsDesktop();
+  const [logoLoadError, setLogoLoadError] = useState(false);
 
   // Zero-cost school identity resolver: selected school -> single school -> optional build-time env -> fallback
   const schoolIdentity = useMemo(() => {
@@ -110,6 +111,7 @@ const LoginView = ({
     const name = matched?.nama_sekolah || envName.trim() || 'NEXA CBT';
     const resolvedNpsn = matched?.npsn || envNpsn.trim() || '';
     const hasSchool = Boolean(matched?.nama_sekolah || envName.trim());
+    const dbLogo = typeof matched?.logo_sekolah === 'string' ? matched.logo_sekolah.trim() : '';
     const subtitle =
       envSubtitle.trim() ||
       (hasSchool ? 'Portal Ujian Berbasis Komputer' : 'Platform Ujian Sekolah Terpadu');
@@ -118,12 +120,16 @@ const LoginView = ({
       name,
       npsn: resolvedNpsn,
       subtitle,
-      logoUrl: envLogo.trim(),
+      logoUrl: dbLogo || envLogo.trim(),
       hasSchool,
       monogram: getSchoolMonogram(name),
       totalSchools: daftarSekolah.length,
     };
   }, [npsn, daftarSekolah, cleanNpsn]);
+
+  useEffect(() => {
+    setLogoLoadError(false);
+  }, [schoolIdentity.logoUrl]);
 
   const activeRoleMeta = LOGIN_ROLES.find((r) => r.val === loginRole);
 
@@ -487,11 +493,12 @@ const LoginView = ({
             <div className="flex items-start gap-5">
               {/* School Crest / Logo */}
               <div className="shrink-0">
-                {schoolIdentity.logoUrl ? (
+                {schoolIdentity.logoUrl && !logoLoadError ? (
                   <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-lg flex items-center justify-center">
                     <img
                       src={schoolIdentity.logoUrl}
                       alt={`Logo ${schoolIdentity.name}`}
+                      onError={() => setLogoLoadError(true)}
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -735,11 +742,12 @@ const LoginView = ({
 
         {/* Compact School Identity Banner */}
         <div className="flex items-center gap-3.5 bg-white/12 dark:bg-slate-800/80 border border-white/15 dark:border-slate-700/80 rounded-2xl p-3">
-          {schoolIdentity.logoUrl ? (
+          {schoolIdentity.logoUrl && !logoLoadError ? (
             <div className="w-11 h-11 rounded-xl bg-white p-1.5 shrink-0 flex items-center justify-center shadow-sm">
               <img
                 src={schoolIdentity.logoUrl}
                 alt={`Logo ${schoolIdentity.name}`}
+                onError={() => setLogoLoadError(true)}
                 className="w-full h-full object-contain"
               />
             </div>

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.sekolah (
     created_at TIMESTAMPTZ DEFAULT now(),
     status VARCHAR(255) DEFAULT 'ACTIVE'::character varying,
     gas_drive_webhook TEXT,
+    logo_sekolah TEXT,
     CONSTRAINT sekolah_pkey PRIMARY KEY (npsn)
 );
 
