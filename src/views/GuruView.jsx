@@ -2771,7 +2771,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs sm:text-sm">
-                        <thead className="bg-slate-50 dark:bg-slate-900 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                        <thead className="bg-slate-50 dark:bg-slate-900 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 whitespace-nowrap">
                           <tr>
                             <th className="p-3 w-12 text-center">No</th>
                             <th className="p-3">Siswa &amp; NISN</th>
@@ -2788,45 +2788,45 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                             const isRated = s.nilai_uraian !== null && s.nilai_uraian !== undefined;
                             return (
                               <tr key={s.id_log} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40 transition-colors">
-                                <td className="p-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                                <td className="p-3">
+                                <td className="p-3 text-center text-slate-400 font-bold whitespace-nowrap">{idx + 1}</td>
+                                <td className="p-3 whitespace-nowrap">
                                   <div className="font-bold text-slate-800 dark:text-white">{s.nama_lengkap}</div>
                                   <div className="text-[11px] text-slate-400">NISN: {s.nisn || '-'}</div>
                                 </td>
-                                <td className="p-3 font-semibold text-slate-600 dark:text-slate-300">
+                                <td className="p-3 font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                   {s.kelas || `${s.angkatan} ${s.kelas_paralel}`}
                                 </td>
-                                <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-200">
+                                <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                   {Number(s.nilai_auto) || 0}
                                 </td>
-                                <td className="p-3 text-center font-bold">
+                                <td className="p-3 text-center font-bold whitespace-nowrap">
                                   {isRated ? (
                                     <span className="text-emerald-600 dark:text-emerald-400">{s.nilai_uraian}</span>
                                   ) : (
                                     <span className="text-slate-400 italic">-</span>
                                   )}
                                 </td>
-                                <td className="p-3 text-center font-bold text-primary">
+                                <td className="p-3 text-center font-bold text-primary whitespace-nowrap">
                                   {s.total_nilai ?? (Number(s.nilai_auto) || 0) + (Number(s.nilai_uraian) || 0)}
                                 </td>
-                                <td className="p-3 text-center">
+                                <td className="p-3 text-center whitespace-nowrap">
                                   {isRated ? (
-                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1">
+                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1 whitespace-nowrap">
                                       <span className="material-symbols-outlined text-[13px]">check_circle</span>
                                       Sudah Dinilai
                                     </span>
                                   ) : (
-                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 inline-flex items-center gap-1">
+                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 inline-flex items-center gap-1 whitespace-nowrap">
                                       <span className="material-symbols-outlined text-[13px]">schedule</span>
                                       Belum Dinilai
                                     </span>
                                   )}
                                 </td>
-                                <td className="p-3 text-center">
+                                <td className="p-3 text-center whitespace-nowrap">
                                   <button
                                     type="button"
                                     onClick={() => openPeriksaUraian(s)}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1 mx-auto active:scale-95 ${
+                                    className={`whitespace-nowrap shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1 mx-auto active:scale-95 ${
                                       isRated
                                         ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200'
                                         : 'bg-primary hover:bg-primary/90 text-white'
@@ -4033,7 +4033,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs sm:text-sm">
-                      <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
+                      <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 font-bold uppercase tracking-wider whitespace-nowrap">
                         <tr>
                           <th className="p-3.5 text-center w-12">#</th>
                           <th className="p-3.5">Nama Siswa</th>
@@ -4052,28 +4052,28 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                           const isLulus = total >= 75;
                           return (
                             <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
-                              <td className="p-3.5 text-center font-bold text-slate-400">
+                              <td className="p-3.5 text-center font-bold text-slate-400 whitespace-nowrap">
                                 {sortHasilSiswa === 'nilai_desc'
                                   ? (idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1)
                                   : idx + 1}
                               </td>
-                              <td className="p-3.5 font-bold text-slate-800 dark:text-slate-100">
+                              <td className="p-3.5 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                                 {s.nama_lengkap}
                               </td>
-                              <td className="p-3.5 font-mono text-slate-500">
+                              <td className="p-3.5 font-mono text-slate-500 whitespace-nowrap">
                                 {s.nisn || '-'}
                               </td>
-                              <td className="p-3.5">
-                                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 font-semibold text-slate-600 dark:text-slate-300 text-xs">
+                              <td className="p-3.5 whitespace-nowrap">
+                                <span className="inline-block whitespace-nowrap px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 font-semibold text-slate-600 dark:text-slate-300 text-xs">
                                   {s.angkatan || selectedHasilJadwal.target_kelas || '-'} ({s.kelas_paralel ? `Paralel ${s.kelas_paralel}` : '-'})
                                 </span>
                               </td>
-                              <td className="p-3.5 text-center font-semibold text-slate-600 dark:text-slate-300">
+                              <td className="p-3.5 text-center font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {Number(s.nilai_auto) || 0}
                               </td>
-                              <td className="p-3.5 text-center font-semibold text-slate-600 dark:text-slate-300">
+                              <td className="p-3.5 text-center font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {(s.nilai_uraian === null || s.nilai_uraian === undefined) ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                     <span>Belum Dinilai</span>
                                   </span>
@@ -4083,13 +4083,13 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                   </span>
                                 )}
                               </td>
-                              <td className="p-3.5 text-center">
+                              <td className="p-3.5 text-center whitespace-nowrap">
                                 <span className={`text-sm font-extrabold ${isLulus ? 'text-primary dark:text-primary-400' : 'text-rose-500'}`}>
                                   {total}
                                 </span>
                               </td>
-                              <td className="p-3.5 text-center">
-                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              <td className="p-3.5 text-center whitespace-nowrap">
+                                <span className={`inline-block whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                                   isLulus
                                     ? 'bg-primary/15 text-primary-700 dark:bg-primary/10 dark:text-primary-300'
                                     : 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
@@ -4097,10 +4097,10 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                   {isLulus ? 'Tuntas' : 'Remedial'}
                                 </span>
                               </td>
-                              <td className="p-3.5 text-center">
+                              <td className="p-3.5 text-center whitespace-nowrap">
                                 <button
                                   onClick={() => openPeriksaUraian(s)}
-                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all min-h-[36px] active:scale-95 ${
+                                  className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all min-h-[36px] active:scale-95 ${
                                     (s.nilai_uraian === null || s.nilai_uraian === undefined)
                                       ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
                                       : 'bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300'
