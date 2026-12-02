@@ -107,6 +107,37 @@ export { supabaseClient };
       return primary;
     }
 
+    async function fetchAllByInChunks(table, filterColumn, ids, selectColumns = '*', orderColumn = null) {
+      const uniqueIds = Array.from(new Set((ids || []).filter(Boolean)));
+      if (uniqueIds.length === 0) return { data: [], error: null };
+
+      const chunkSize = 100;
+      const pageSize = 1000;
+      const allRows = [];
+
+      for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+        const chunk = uniqueIds.slice(i, i + chunkSize);
+        let from = 0;
+        while (true) {
+          let query = supabaseClient
+            .from(table)
+            .select(selectColumns)
+            .in(filterColumn, chunk);
+          if (orderColumn) {
+            query = query.order(orderColumn, { ascending: true });
+          }
+          const { data, error } = await query.range(from, from + pageSize - 1);
+          if (error) return { data: null, error };
+          const rows = data || [];
+          allRows.push(...rows);
+          if (rows.length < pageSize) break;
+          from += pageSize;
+        }
+      }
+
+      return { data: allRows, error: null };
+    }
+
     export const normalizeSkemaConfig = (raw) => {
       if (!raw || typeof raw !== 'object') return null;
       const targetSkema = raw.skema && typeof raw.skema === 'object' ? raw.skema : raw;
@@ -2125,10 +2156,14 @@ export { supabaseClient };
 
             const logIds = logs.map(l => l.id_log).filter(Boolean);
             if (logIds.length > 0) {
-              const { data: jwbRows } = await supabaseClient
-                .from('jawaban_siswa')
-                .select('id_log')
-                .in('id_log', logIds);
+              const { data: jwbRows, error: jwbErr } = await fetchAllByInChunks(
+                'jawaban_siswa',
+                'id_log',
+                logIds,
+                'id_log',
+                'id_jawaban'
+              );
+              if (jwbErr) return { status: 'error', message: jwbErr.message };
               (jwbRows || []).forEach(r => {
                 if (r && r.id_log) {
                   jawabanCountMap[r.id_log] = (jawabanCountMap[r.id_log] || 0) + 1;
@@ -2285,10 +2320,13 @@ export { supabaseClient };
 
             const jawabanByLog = {};
             if (logIds.length > 0) {
-              const { data: jwbRows, error: jwbErr } = await supabaseClient
-                .from('jawaban_siswa')
-                .select('id_log, id_soal, jawaban_user, is_correct, skor_diperoleh')
-                .in('id_log', logIds);
+              const { data: jwbRows, error: jwbErr } = await fetchAllByInChunks(
+                'jawaban_siswa',
+                'id_log',
+                logIds,
+                'id_log, id_soal, jawaban_user, is_correct, skor_diperoleh',
+                'id_jawaban'
+              );
               if (jwbErr) return { status: 'error', message: jwbErr.message };
 
               (jwbRows || []).forEach(row => {
@@ -3142,10 +3180,13 @@ export { supabaseClient };
             const jadwalIds = (jadwalRes.data || []).map(j => j.id_jadwal).filter(Boolean);
             let logData = [];
             if (jadwalIds.length > 0) {
-              const { data: lData, error: logErr } = await supabaseClient
-                .from('log_ujian')
-                .select('*')
-                .in('id_jadwal', jadwalIds);
+              const { data: lData, error: logErr } = await fetchAllByInChunks(
+                'log_ujian',
+                'id_jadwal',
+                jadwalIds,
+                '*',
+                'id_log'
+              );
               if (logErr) return { status: 'error', message: logErr.message };
               logData = lData || [];
             }
@@ -3153,13 +3194,15 @@ export { supabaseClient };
             const logIds = logData.map(l => l.id_log).filter(Boolean);
             let jawabanData = [];
             if (logIds.length > 0) {
-              const chunkSize = 100;
-              for (let i = 0; i < logIds.length; i += chunkSize) {
-                const chunk = logIds.slice(i, i + chunkSize);
-                const { data: jData, error: jErr } = await supabaseClient.from('jawaban_siswa').select('*').in('id_log', chunk);
-                if (jErr) return { status: 'error', message: jErr.message };
-                if (jData) jawabanData.push(...jData);
-              }
+              const { data: jData, error: jErr } = await fetchAllByInChunks(
+                'jawaban_siswa',
+                'id_log',
+                logIds,
+                '*',
+                'id_jawaban'
+              );
+              if (jErr) return { status: 'error', message: jErr.message };
+              jawabanData = jData || [];
             }
 
             return {
@@ -3291,9 +3334,13 @@ export { supabaseClient };
             }
 
             const logIds = examinees.map(l => l.id_log);
-            const { data: jwbData, error: jwbErr } = await supabaseClient.from('jawaban_siswa')
-              .select('id_soal, id_log, jawaban_user, is_correct, skor_diperoleh')
-              .in('id_log', logIds);
+            const { data: jwbData, error: jwbErr } = await fetchAllByInChunks(
+              'jawaban_siswa',
+              'id_log',
+              logIds,
+              'id_soal, id_log, jawaban_user, is_correct, skor_diperoleh',
+              'id_jawaban'
+            );
             if (jwbErr) return { status: 'error', message: jwbErr.message };
 
             const answers = jwbData || [];
