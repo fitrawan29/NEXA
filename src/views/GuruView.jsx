@@ -157,6 +157,9 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const [isHasilModalOpen, setIsHasilModalOpen] = useState(false);
   const [filterHasilParalelDetail, setFilterHasilParalelDetail] = useState('ALL');
   const [searchHasilSiswa, setSearchHasilSiswa] = useState('');
+  const [hasilViewMode, setHasilViewMode] = useState('ringkasan');
+  const [rekapJawabanData, setRekapJawabanData] = useState({ soal_list: [], jawaban_by_log: {} });
+  const [isLoadingMatriks, setIsLoadingMatriks] = useState(false);
 
   // Examination / Manual Essay Grading State (R2)
   const [filterTingkatPeriksa, setFilterTingkatPeriksa] = useState('');
@@ -799,11 +802,24 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       return;
     }
     setSelectedHasilJadwal(jadwal);
+    setHasilViewMode('ringkasan');
+    setRekapJawabanData({ soal_list: [], jawaban_by_log: {} });
     setIsLoading(true);
-    const res = await api('get_hasil_ujian', { id_jadwal: jadwal.id_jadwal, id_guru: guruId });
+    setIsLoadingMatriks(true);
+    const [res, matriksRes] = await Promise.all([
+      api('get_hasil_ujian', { id_jadwal: jadwal.id_jadwal, id_guru: guruId }),
+      api('get_rekap_jawaban_lengkap', { id_jadwal: jadwal.id_jadwal, id_mapel: jadwal.id_mapel, id_guru: guruId })
+    ]);
     setIsLoading(false);
+    setIsLoadingMatriks(false);
     if (res.status === 'success') {
       setDataHasilSiswa(res.data || []);
+      if (matriksRes.status === 'success' && matriksRes.data) {
+        setRekapJawabanData({
+          soal_list: matriksRes.data.soal_list || [],
+          jawaban_by_log: matriksRes.data.jawaban_by_log || {}
+        });
+      }
       setIsHasilModalOpen(true);
     } else {
       showMessage('Gagal', 'Gagal memuat rekap nilai: ' + res.message, 'error');
@@ -999,6 +1015,30 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     }
   };
 
+  const formatJawabanCell = (val) => {
+    if (val === null || val === undefined || val === '') return '-';
+    if (Array.isArray(val)) return val.length ? val.join(', ') : '-';
+    if (typeof val === 'object') {
+      const entries = Object.entries(val);
+      return entries.length ? entries.map(([k, v]) => `${k}=${v}`).join(', ') : '-';
+    }
+    const str = String(val).trim();
+    if (!str) return '-';
+    if ((str.startsWith('[') && str.endsWith(']')) || (str.startsWith('{') && str.endsWith('}'))) {
+      try {
+        const parsed = JSON.parse(str);
+        if (Array.isArray(parsed)) return parsed.length ? parsed.join(', ') : '-';
+        if (parsed && typeof parsed === 'object') {
+          const entries = Object.entries(parsed);
+          return entries.length ? entries.map(([k, v]) => `${k}=${v}`).join(', ') : '-';
+        }
+      } catch {
+        // fallback ke string mentah
+      }
+    }
+    return str.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || '-';
+  };
+
   const exportHasilToExcel = (jadwal, studentsList, filterParalel) => {
     if (!studentsList || studentsList.length === 0) {
       { showMessage('Info', 'Tidak ada data nilai untuk diexport.', 'error'); return; }
@@ -1019,6 +1059,53 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     const ws = XLSX.utils.json_to_sheet(exportRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Rekap Nilai');
+
+    const soalList = rekapJawabanData?.soal_list || [];
+    const jawabanByLog = rekapJawabanData?.jawaban_by_log || {};
+    if (soalList.length > 0) {
+      const headerRow = [
+        'No',
+        'NISN',
+        'Nama Siswa',
+        'Tingkat',
+        'Kelas Paralel',
+        ...soalList.map(q => `No. ${q.nomor_soal} (${q.tipe_soal})`),
+        'Nilai PG',
+        'Nilai Uraian',
+        'Total Nilai',
+        'Status'
+      ];
+      const kunciRow = [
+        '-',
+        '-',
+        'KUNCI JAWABAN GURU',
+        '-',
+        '-',
+        ...soalList.map(q => formatJawabanCell(q.kunci_jawaban)),
+        '-',
+        '-',
+        '-',
+        'Kunci Resmi'
+      ];
+      const studentMatrixRows = studentsList.map((s, idx) => {
+        const logAnswers = jawabanByLog[s.id_log] || {};
+        const total = Number(s.total_nilai) || 0;
+        return [
+          idx + 1,
+          s.nisn || '-',
+          s.nama_lengkap,
+          s.angkatan || jadwal.target_kelas || '-',
+          s.kelas_paralel ? `Paralel ${s.kelas_paralel}` : '-',
+          ...soalList.map(q => formatJawabanCell(logAnswers[q.id_soal]?.jawaban_user)),
+          Number(s.nilai_auto) || 0,
+          Number(s.nilai_uraian) || 0,
+          total,
+          total >= 75 ? 'Tuntas' : 'Remedial'
+        ];
+      });
+      const wsMatrix = XLSX.utils.aoa_to_sheet([headerRow, kunciRow, ...studentMatrixRows]);
+      XLSX.utils.book_append_sheet(wb, wsMatrix, 'Jawaban Lengkap');
+    }
 
     const cleanMapel = (jadwal.nama_mapel || 'Ujian').replace(/[^a-zA-Z0-9]/g, '_');
     const paralelSuffix = filterParalel && filterParalel !== 'ALL' ? `_Paralel_${filterParalel}` : '';
@@ -3804,10 +3891,48 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   </div>
                 </div>
 
-                {/* Student Scores Table */}
-                <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs sm:text-sm">
+                {/* View Mode Switcher: Ringkasan Nilai vs Matriks Jawaban Lengkap */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-800 p-2 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setHasilViewMode('ringkasan')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[38px] ${
+                        hasilViewMode === 'ringkasan'
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">leaderboard</span>
+                      <span>Ringkasan Nilai</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHasilViewMode('matriks')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[38px] ${
+                        hasilViewMode === 'matriks'
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">grid_on</span>
+                      <span>Matriks Jawaban (No. 1–{rekapJawabanData?.soal_list?.length || 0})</span>
+                    </button>
+                  </div>
+                  {hasilViewMode === 'matriks' && (
+                    <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>Benar</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span>Salah</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-300 dark:bg-slate-600 inline-block"></span>Kosong</span>
+                    </div>
+                  )}
+                </div>
+
+                {hasilViewMode === 'ringkasan' ? (
+                  /* Student Scores Table */
+                  <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs sm:text-sm">
                       <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 font-bold uppercase tracking-wider">
                         <tr>
                           <th className="p-3.5 text-center w-12">#</th>
@@ -3900,6 +4025,111 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     </table>
                   </div>
                 </div>
+                ) : (
+                  /* Matriks Jawaban Lengkap Semua Siswa + Kunci Jawaban Guru */
+                  <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs">
+                    {isLoadingMatriks ? (
+                      <div className="p-8 text-center text-xs text-slate-500">Memuat matriks jawaban seluruh siswa...</div>
+                    ) : (rekapJawabanData?.soal_list?.length || 0) === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500">Belum ada data butir soal untuk ujian ini.</div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-[58vh]">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 font-bold uppercase tracking-wider sticky top-0 z-20">
+                            <tr>
+                              <th className="p-3 text-center w-10 sticky left-0 bg-slate-50 dark:bg-slate-900 z-30 border-r border-slate-200 dark:border-slate-700">#</th>
+                              <th className="p-3 min-w-[180px] sticky left-10 bg-slate-50 dark:bg-slate-900 z-30 border-r border-slate-200 dark:border-slate-700">Nama Siswa</th>
+                              <th className="p-3 text-center min-w-[72px] border-r border-slate-200 dark:border-slate-700">Nilai</th>
+                              {rekapJawabanData.soal_list.map(q => (
+                                <th
+                                  key={q.id_soal}
+                                  className="p-2.5 text-center min-w-[92px] max-w-[140px] border-r border-slate-200/70 dark:border-slate-700/70"
+                                  title={String(q.pertanyaan || '').replace(/<[^>]+>/g, ' ').trim()}
+                                >
+                                  <div className="font-extrabold text-slate-700 dark:text-slate-200">No. {q.nomor_soal}</div>
+                                  <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                                    {q.tipe_soal}
+                                  </span>
+                                </th>
+                              ))}
+                            </tr>
+                            {/* Baris Kunci Jawaban Guru */}
+                            <tr className="bg-emerald-50/95 dark:bg-emerald-950/80 border-b-2 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 normal-case">
+                              <td className="p-2.5 text-center font-extrabold sticky left-0 bg-emerald-50 dark:bg-emerald-950 z-30 border-r border-emerald-200 dark:border-emerald-800">
+                                <span className="material-symbols-outlined text-[15px] text-emerald-600 dark:text-emerald-400 align-middle">key</span>
+                              </td>
+                              <td className="p-2.5 font-extrabold sticky left-10 bg-emerald-50 dark:bg-emerald-950 z-30 border-r border-emerald-200 dark:border-emerald-800">
+                                Kunci Jawaban Guru
+                              </td>
+                              <td className="p-2.5 text-center font-bold border-r border-emerald-200 dark:border-emerald-800 text-[11px]">
+                                Kunci
+                              </td>
+                              {rekapJawabanData.soal_list.map(q => (
+                                <td key={q.id_soal} className="p-2 text-center font-mono font-bold text-[11px] border-r border-emerald-200/70 dark:border-emerald-800/70 break-words max-w-[140px]">
+                                  {formatJawabanCell(q.kunci_jawaban)}
+                                </td>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                            {filteredSiswa.map((s, idx) => {
+                              const logAnswers = rekapJawabanData.jawaban_by_log[s.id_log] || {};
+                              const total = Number(s.total_nilai) || 0;
+                              const isLulus = total >= 75;
+                              return (
+                                <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
+                                  <td className="p-2.5 text-center font-bold text-slate-400 sticky left-0 bg-white dark:bg-slate-800 z-10 border-r border-slate-100 dark:border-slate-700">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="p-2.5 sticky left-10 bg-white dark:bg-slate-800 z-10 border-r border-slate-100 dark:border-slate-700">
+                                    <div className="font-bold text-slate-800 dark:text-slate-100 leading-tight">{s.nama_lengkap}</div>
+                                    <div className="text-[10px] text-slate-400 font-mono">
+                                      {s.nisn || '-'} • {s.kelas_paralel ? `Paralel ${s.kelas_paralel}` : '-'}
+                                    </div>
+                                  </td>
+                                  <td className="p-2.5 text-center border-r border-slate-100 dark:border-slate-700">
+                                    <span className={`font-extrabold ${isLulus ? 'text-primary dark:text-primary-400' : 'text-rose-500'}`}>
+                                      {total}
+                                    </span>
+                                  </td>
+                                  {rekapJawabanData.soal_list.map(q => {
+                                    const ans = logAnswers[q.id_soal];
+                                    const formatted = formatJawabanCell(ans?.jawaban_user);
+                                    const isAnswered = formatted !== '-';
+                                    const isCorrect = q.tipe_soal === 'URAIAN'
+                                      ? Boolean(ans?.is_correct) || (Number(ans?.skor_diperoleh) > 0)
+                                      : Boolean(ans?.is_correct);
+                                    const cellClass = !isAnswered
+                                      ? 'text-slate-400 bg-slate-50/50 dark:bg-slate-900/30'
+                                      : isCorrect
+                                        ? 'text-emerald-800 dark:text-emerald-200 bg-emerald-50/80 dark:bg-emerald-950/40 font-semibold'
+                                        : 'text-rose-800 dark:text-rose-200 bg-rose-50/80 dark:bg-rose-950/40 font-semibold';
+                                    return (
+                                      <td
+                                        key={q.id_soal}
+                                        className={`p-2 text-center font-mono text-[11px] border-r border-slate-100 dark:border-slate-700/60 break-words max-w-[140px] ${cellClass}`}
+                                        title={isAnswered ? `${formatted} (Skor: ${ans?.skor_diperoleh ?? 0})` : 'Tidak dijawab'}
+                                      >
+                                        {formatted}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
+                            {filteredSiswa.length === 0 && (
+                              <tr>
+                                <td colSpan={3 + rekapJawabanData.soal_list.length} className="p-8 text-center text-slate-500">
+                                  Tidak ada siswa yang sesuai dengan filter paralel atau pencarian.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>

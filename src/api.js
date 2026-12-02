@@ -2224,6 +2224,101 @@ export { supabaseClient };
             };
           }
 
+          case 'get_rekap_jawaban_lengkap': {
+            let teacherAlloc = payload.alokasi_kelas;
+            if (!teacherAlloc && payload.id_guru) {
+              const { data: gData } = await supabaseClient
+                .from('guru')
+                .select('alokasi_kelas')
+                .eq('id_guru', payload.id_guru)
+                .maybeSingle();
+              if (gData?.alokasi_kelas) {
+                teacherAlloc = gData.alokasi_kelas;
+              }
+            }
+
+            let targetMapelId = payload.id_mapel;
+            if (!targetMapelId && payload.id_jadwal) {
+              const { data: jData } = await supabaseClient
+                .from('jadwal')
+                .select('id_mapel')
+                .eq('id_jadwal', payload.id_jadwal)
+                .maybeSingle();
+              targetMapelId = jData?.id_mapel;
+            }
+            if (!targetMapelId) {
+              return { status: 'error', message: 'ID Mapel tidak ditemukan untuk jadwal ini.' };
+            }
+
+            const { data: soalData, error: soalErr } = await executeSoalOrderWithFallback((useUrutan) => {
+              let q = supabaseClient.from('soal_ujian')
+                .select('id_soal, pertanyaan, kunci_jawaban, bobot, tipe_soal')
+                .eq('id_mapel', targetMapelId)
+                .eq('npsn', payload.npsn)
+                .neq('tipe_soal', 'NARASI')
+                .neq('tipe_soal', 'SKEMA_PENILAIAN')
+                .neq('tipe_soal', 'SKEMA_DEFAULT')
+                .neq('tipe_soal', 'MAPEL_ALLOC');
+              if (useUrutan) q = q.order('urutan', { ascending: true });
+              return q.order('id_soal', { ascending: true });
+            });
+            if (soalErr) return { status: 'error', message: soalErr.message };
+
+            let qLogs = supabaseClient
+              .from('log_ujian')
+              .select('id_log, siswa!inner(angkatan, kelas_paralel, kelas, npsn)')
+              .eq('status_ujian', 'SELESAI')
+              .eq('siswa.npsn', payload.npsn);
+            if (Array.isArray(payload.id_jadwal)) {
+              qLogs = qLogs.in('id_jadwal', payload.id_jadwal);
+            } else if (payload.id_jadwal) {
+              qLogs = qLogs.eq('id_jadwal', payload.id_jadwal);
+            }
+            const { data: logRows, error: logErr } = await qLogs;
+            if (logErr) return { status: 'error', message: logErr.message };
+
+            let validLogs = logRows || [];
+            if (teacherAlloc && !isUniversalAlloc(teacherAlloc)) {
+              validLogs = validLogs.filter(l => isClassMatching(teacherAlloc, l.siswa));
+            }
+            const logIds = validLogs.map(l => l.id_log);
+
+            const jawabanByLog = {};
+            if (logIds.length > 0) {
+              const { data: jwbRows, error: jwbErr } = await supabaseClient
+                .from('jawaban_siswa')
+                .select('id_log, id_soal, jawaban_user, is_correct, skor_diperoleh')
+                .in('id_log', logIds);
+              if (jwbErr) return { status: 'error', message: jwbErr.message };
+
+              (jwbRows || []).forEach(row => {
+                if (!jawabanByLog[row.id_log]) jawabanByLog[row.id_log] = {};
+                jawabanByLog[row.id_log][row.id_soal] = {
+                  jawaban_user: row.jawaban_user ?? '',
+                  is_correct: Boolean(row.is_correct),
+                  skor_diperoleh: Number(row.skor_diperoleh) || 0
+                };
+              });
+            }
+
+            const soalList = (soalData || []).map((s, idx) => ({
+              id_soal: s.id_soal,
+              nomor_soal: idx + 1,
+              tipe_soal: normalizeTipeSoal(s.tipe_soal),
+              pertanyaan: s.pertanyaan || '',
+              kunci_jawaban: s.kunci_jawaban ?? '',
+              bobot: Number(s.bobot) || 0
+            }));
+
+            return {
+              status: 'success',
+              data: {
+                soal_list: soalList,
+                jawaban_by_log: jawabanByLog
+              }
+            };
+          }
+
           case 'buka_blokir': {
             const idLog = payload.id_log;
             const idSiswa = payload.id_siswa || payload.p_id_siswa;
