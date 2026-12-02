@@ -6,6 +6,7 @@ import ModalPeriksaUraian from '../components/ModalPeriksaUraian.jsx';
 import SkemaPenilaianPanel from '../components/SkemaPenilaianPanel.jsx';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
+import { SORT_HASIL_OPTIONS, sortHasilSiswaList } from '../utils/sortHasil.js';
 import {
   EmptyState,
   TableSkeleton,
@@ -157,6 +158,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const [isHasilModalOpen, setIsHasilModalOpen] = useState(false);
   const [filterHasilParalelDetail, setFilterHasilParalelDetail] = useState('ALL');
   const [searchHasilSiswa, setSearchHasilSiswa] = useState('');
+  const [sortHasilSiswa, setSortHasilSiswa] = useState('nilai_desc');
   const [hasilViewMode, setHasilViewMode] = useState('ringkasan');
   const [rekapJawabanData, setRekapJawabanData] = useState({ soal_list: [], jawaban_by_log: {} });
   const [isLoadingMatriks, setIsLoadingMatriks] = useState(false);
@@ -1039,13 +1041,14 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     return str.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || '-';
   };
 
-  const exportHasilToExcel = (jadwal, studentsList, filterParalel) => {
+  const exportHasilToExcel = (jadwal, studentsList, filterParalel, sortBy = 'nilai_desc') => {
     if (!studentsList || studentsList.length === 0) {
       { showMessage('Info', 'Tidak ada data nilai untuk diexport.', 'error'); return; }
     }
 
+    const indexColName = sortBy === 'nilai_desc' ? 'Peringkat' : 'No';
     const exportRows = studentsList.map((s, idx) => ({
-      'Peringkat': idx + 1,
+      [indexColName]: idx + 1,
       'NISN': s.nisn || '-',
       'Nama Siswa': s.nama_lengkap,
       'Tingkat': s.angkatan || jadwal.target_kelas || '-',
@@ -3257,54 +3260,135 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                         Belum ada data pengerjaan atau butir soal untuk dianalisis pada jadwal ini.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs sm:text-sm">
-                          <thead className="bg-slate-50 dark:bg-slate-900 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                            <tr>
-                              <th className="p-3 w-12 text-center">No</th>
-                              <th className="p-3 text-center">Tipe</th>
-                              <th className="p-3 w-1/3">Pertanyaan</th>
-                              <th className="p-3 text-center">Bobot</th>
-                              <th className="p-3 text-center">Benar / Salah</th>
-                              <th className="p-3 text-center">Tingkat Kesukaran (P)</th>
-                              <th className="p-3 text-center">Daya Pembeda (D)</th>
-                              <th className="p-3 text-center">Aksi</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
-                            {itemsList.map((item, idx) => {
-                              const P = item.tingkat_kesukaran?.indeks ?? 0;
-                              const pKlas = item.tingkat_kesukaran?.klasifikasi || 'Sedang';
-                              const D = item.daya_pembeda?.indeks;
-                              const dKlas = item.daya_pembeda?.klasifikasi || 'Tidak Cukup Data';
-                              const dMetode = item.daya_pembeda?.metode || '';
+                      <>
+                        {/* Desktop / Tablet Table */}
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full min-w-[760px] text-left text-xs sm:text-sm">
+                            <thead className="bg-slate-50 dark:bg-slate-900 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                              <tr>
+                                <th className="p-3 w-12 text-center whitespace-nowrap">No</th>
+                                <th className="p-3 text-center whitespace-nowrap">Tipe</th>
+                                <th className="p-3 w-1/3 min-w-[220px]">Pertanyaan</th>
+                                <th className="p-3 text-center whitespace-nowrap">Bobot</th>
+                                <th className="p-3 text-center whitespace-nowrap">Benar / Salah</th>
+                                <th className="p-3 text-center whitespace-nowrap">Tingkat Kesukaran (P)</th>
+                                <th className="p-3 text-center whitespace-nowrap">Daya Pembeda (D)</th>
+                                <th className="p-3 text-center whitespace-nowrap">Aksi</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                              {itemsList.map((item, idx) => {
+                                const P = item.tingkat_kesukaran?.indeks ?? 0;
+                                const pKlas = item.tingkat_kesukaran?.klasifikasi || 'Sedang';
+                                const D = item.daya_pembeda?.indeks;
+                                const dKlas = item.daya_pembeda?.klasifikasi || 'Tidak Cukup Data';
+                                const dMetode = item.daya_pembeda?.metode || '';
 
-                              return (
-                                <tr key={item.id_soal || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40 transition-colors">
-                                  <td className="p-3 text-center text-slate-400 font-bold">{item.nomor_soal || idx + 1}</td>
-                                  <td className="p-3 text-center">
-                                    <span className="bg-primary/10 text-primary dark:text-primary-400 px-2 py-0.5 rounded text-[11px] font-bold">
+                                return (
+                                  <tr key={item.id_soal || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40 transition-colors">
+                                    <td className="p-3 text-center text-slate-400 font-bold whitespace-nowrap">{item.nomor_soal || idx + 1}</td>
+                                    <td className="p-3 text-center whitespace-nowrap">
+                                      <span className="inline-block whitespace-nowrap bg-primary/10 text-primary dark:text-primary-400 px-2 py-0.5 rounded text-[11px] font-bold">
+                                        {item.tipe_soal}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 min-w-[220px]">
+                                      <div
+                                        className="line-clamp-2 text-xs text-slate-700 dark:text-slate-200 max-w-sm"
+                                        dangerouslySetInnerHTML={{ __html: item.pertanyaan || '-' }}
+                                      />
+                                    </td>
+                                    <td className="p-3 text-center font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                      {item.bobot || 10}
+                                    </td>
+                                    <td className="p-3 text-center font-semibold whitespace-nowrap">
+                                      <span className="text-emerald-600 dark:text-emerald-400">{item.jumlah_benar ?? item.correct ?? 0}</span>
+                                      <span className="text-slate-300 dark:text-slate-600 mx-1">/</span>
+                                      <span className="text-rose-600 dark:text-rose-400">{item.jumlah_salah ?? item.wrong ?? 0}</span>
+                                    </td>
+                                    <td className="p-3 text-center whitespace-nowrap">
+                                      <div className="flex flex-col items-center gap-0.5">
+                                        <span className="font-bold text-xs">{P}</span>
+                                        <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          pKlas === 'Mudah' ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300' :
+                                          pKlas === 'Sedang' ? 'bg-primary/10 text-primary-700 dark:bg-primary/20 dark:text-primary-300' :
+                                          'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                                        }`}>
+                                          {pKlas}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="p-3 text-center whitespace-nowrap">
+                                      <div className="flex flex-col items-center gap-0.5">
+                                        <span className="font-bold text-xs">{D !== null ? D : '-'}</span>
+                                        <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          dKlas === 'Sangat Baik' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' :
+                                          dKlas === 'Baik' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' :
+                                          dKlas === 'Cukup' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' :
+                                          dKlas === 'Buruk' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300' :
+                                          'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                                        }`}>
+                                          {dKlas}
+                                        </span>
+                                        {dMetode && <span className="text-[9px] text-slate-400 whitespace-nowrap">({dMetode})</span>}
+                                      </div>
+                                    </td>
+                                    <td className="p-3 text-center whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedDetailSoal(item)}
+                                        className="whitespace-nowrap px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 mx-auto active:scale-95"
+                                      >
+                                        <span className="material-symbols-outlined text-[15px]">compare_arrows</span>
+                                        <span>Komparasi</span>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Mobile Compact Cards (md:hidden) */}
+                        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-700/60">
+                          {itemsList.map((item, idx) => {
+                            const P = item.tingkat_kesukaran?.indeks ?? 0;
+                            const pKlas = item.tingkat_kesukaran?.klasifikasi || 'Sedang';
+                            const D = item.daya_pembeda?.indeks;
+                            const dKlas = item.daya_pembeda?.klasifikasi || 'Tidak Cukup Data';
+                            const dMetode = item.daya_pembeda?.metode || '';
+
+                            return (
+                              <div key={item.id_soal || idx} className="p-3.5 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-xs font-mono font-bold text-slate-400">#{item.nomor_soal || idx + 1}</span>
+                                    <span className="whitespace-nowrap bg-primary/10 text-primary dark:text-primary-400 px-2 py-0.5 rounded text-[11px] font-bold">
                                       {item.tipe_soal}
                                     </span>
-                                  </td>
-                                  <td className="p-3">
-                                    <div
-                                      className="line-clamp-2 text-xs text-slate-700 dark:text-slate-200 max-w-sm"
-                                      dangerouslySetInnerHTML={{ __html: item.pertanyaan || '-' }}
-                                    />
-                                  </td>
-                                  <td className="p-3 text-center font-bold text-slate-600 dark:text-slate-300">
-                                    {item.bobot || 10}
-                                  </td>
-                                  <td className="p-3 text-center font-semibold">
+                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                      Bobot {item.bobot || 10}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs font-bold whitespace-nowrap">
                                     <span className="text-emerald-600 dark:text-emerald-400">{item.jumlah_benar ?? item.correct ?? 0}</span>
                                     <span className="text-slate-300 dark:text-slate-600 mx-1">/</span>
                                     <span className="text-rose-600 dark:text-rose-400">{item.jumlah_salah ?? item.wrong ?? 0}</span>
-                                  </td>
-                                  <td className="p-3 text-center">
-                                    <div className="flex flex-col items-center gap-0.5">
-                                      <span className="font-bold text-xs">{P}</span>
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  </div>
+                                </div>
+
+                                <div
+                                  className="line-clamp-2 text-xs text-slate-700 dark:text-slate-200 leading-relaxed"
+                                  dangerouslySetInnerHTML={{ __html: item.pertanyaan || '-' }}
+                                />
+
+                                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                                  <div className="bg-slate-50 dark:bg-slate-900/60 rounded-xl p-2 border border-slate-100 dark:border-slate-700/60">
+                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Kesukaran (P)</span>
+                                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-bold text-xs text-slate-800 dark:text-slate-100">{P}</span>
+                                      <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                         pKlas === 'Mudah' ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300' :
                                         pKlas === 'Sedang' ? 'bg-primary/10 text-primary-700 dark:bg-primary/20 dark:text-primary-300' :
                                         'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
@@ -3312,11 +3396,13 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                         {pKlas}
                                       </span>
                                     </div>
-                                  </td>
-                                  <td className="p-3 text-center">
-                                    <div className="flex flex-col items-center gap-0.5">
-                                      <span className="font-bold text-xs">{D !== null ? D : '-'}</span>
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  </div>
+
+                                  <div className="bg-slate-50 dark:bg-slate-900/60 rounded-xl p-2 border border-slate-100 dark:border-slate-700/60">
+                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Daya Pembeda (D)</span>
+                                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-bold text-xs text-slate-800 dark:text-slate-100">{D !== null ? D : '-'}</span>
+                                      <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                         dKlas === 'Sangat Baik' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' :
                                         dKlas === 'Baik' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' :
                                         dKlas === 'Cukup' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' :
@@ -3325,25 +3411,24 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                       }`}>
                                         {dKlas}
                                       </span>
-                                      {dMetode && <span className="text-[9px] text-slate-400">({dMetode})</span>}
                                     </div>
-                                  </td>
-                                  <td className="p-3 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedDetailSoal(item)}
-                                      className="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 mx-auto active:scale-95"
-                                    >
-                                      <span className="material-symbols-outlined text-[15px]">compare_arrows</span>
-                                      <span>Komparasi</span>
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                                    {dMetode && <span className="block text-[9px] text-slate-400 mt-0.5">({dMetode})</span>}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDetailSoal(item)}
+                                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 active:scale-95"
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">compare_arrows</span>
+                                  <span>Komparasi</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
                     )}
                   </div>
                 )}
@@ -3684,8 +3769,8 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           return true;
         });
 
-        // Urutkan nilai tertinggi ke terendah (Ranking)
-        filteredSiswa.sort((a, b) => (Number(b.total_nilai) || 0) - (Number(a.total_nilai) || 0));
+        // Urutkan sesuai pilihan filter urutan siswa
+        filteredSiswa = sortHasilSiswaList(filteredSiswa, sortHasilSiswa);
 
         const totalPeserta = filteredSiswa.length;
         const rataNilai = totalPeserta > 0 ? (filteredSiswa.reduce((sum, s) => sum + (Number(s.total_nilai) || 0), 0) / totalPeserta).toFixed(1) : 0;
@@ -3710,22 +3795,22 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
             <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh] animate-scale-up">
 
               {/* Header Modal */}
-              <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 sticky top-0 z-10">
-                <div className="flex items-center gap-3">
+              <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 bg-white dark:bg-slate-900 sticky top-0 z-10">
+                <div className="flex items-start sm:items-center gap-3 min-w-0">
                   <button
                     onClick={() => setIsHasilModalOpen(false)}
-                    className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition-colors min-h-[44px] min-w-[44px]"
+                    className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition-colors min-h-[44px] min-w-[44px] shrink-0"
                   >
                     <span className="material-symbols-outlined">arrow_back</span>
                   </button>
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base flex items-center gap-2">
-                      <span>Rekap Nilai: {selectedHasilJadwal.nama_mapel}</span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary-400">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="leading-snug">Rekap Nilai: {selectedHasilJadwal.nama_mapel}</span>
+                      <span className="whitespace-nowrap shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary-400">
                         Tingkat {selectedHasilJadwal.target_kelas || 'Umum'}
                       </span>
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 mt-0.5">
                       Waktu: {new Date(selectedHasilJadwal.waktu_mulai).toLocaleDateString('id-ID')} | Total {dataHasilSiswa.length} Siswa Terdaftar Selesai
                     </p>
                   </div>
@@ -3733,7 +3818,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
-                    onClick={() => exportHasilToExcel(selectedHasilJadwal, filteredSiswa, filterHasilParalelDetail)}
+                    onClick={() => exportHasilToExcel(selectedHasilJadwal, filteredSiswa, filterHasilParalelDetail, sortHasilSiswa)}
                     className="px-3.5 py-2 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 min-h-[44px]"
                   >
                     <span className="material-symbols-outlined text-[16px]">download</span>
@@ -3748,7 +3833,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   </button>
                   <button
                     onClick={() => setIsHasilModalOpen(false)}
-                    className="p-2 text-slate-400 hover:text-slate-600 rounded-xl transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                    className="hidden md:flex p-2 text-slate-400 hover:text-slate-600 rounded-xl transition-colors min-h-[44px] min-w-[44px] items-center justify-center"
                   >
                     <span className="material-symbols-outlined">close</span>
                   </button>
@@ -3879,15 +3964,30 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     })}
                   </div>
 
-                  <div className="relative min-w-[200px]">
-                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
-                    <input
-                      type="text"
-                      placeholder="Cari siswa atau NISN..."
-                      value={searchHasilSiswa}
-                      onChange={(e) => setSearchHasilSiswa(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-3 py-1.5 rounded-xl text-xs outline-none focus:ring-2 focus:ring-primary/40 dark:text-white"
-                    />
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                    <div className="relative">
+                      <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">swap_vert</span>
+                      <select
+                        aria-label="Urutkan hasil siswa"
+                        value={sortHasilSiswa}
+                        onChange={(e) => setSortHasilSiswa(e.target.value)}
+                        className="w-full sm:w-auto bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-7 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary/40 min-h-[38px]"
+                      >
+                        {SORT_HASIL_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="relative min-w-[200px]">
+                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
+                      <input
+                        type="text"
+                        placeholder="Cari siswa atau NISN..."
+                        value={searchHasilSiswa}
+                        onChange={(e) => setSearchHasilSiswa(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-3 py-1.5 rounded-xl text-xs outline-none focus:ring-2 focus:ring-primary/40 dark:text-white min-h-[38px]"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -3953,7 +4053,9 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                           return (
                             <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
                               <td className="p-3.5 text-center font-bold text-slate-400">
-                                {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
+                                {sortHasilSiswa === 'nilai_desc'
+                                  ? (idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1)
+                                  : idx + 1}
                               </td>
                               <td className="p-3.5 font-bold text-slate-800 dark:text-slate-100">
                                 {s.nama_lengkap}
@@ -4033,42 +4135,54 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     ) : (rekapJawabanData?.soal_list?.length || 0) === 0 ? (
                       <div className="p-8 text-center text-xs text-slate-500">Belum ada data butir soal untuk ujian ini.</div>
                     ) : (
-                      <div className="overflow-x-auto max-h-[58vh]">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead className="bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 font-bold uppercase tracking-wider sticky top-0 z-20">
+                      <div className="overflow-auto max-h-[60vh]">
+                        <table className="w-full text-left text-xs border-separate border-spacing-0">
+                          <thead className="bg-slate-50 dark:bg-slate-900/95 text-[11px] text-slate-500 font-bold uppercase tracking-wider sticky top-0 z-20">
                             <tr>
-                              <th className="p-3 text-center w-10 sticky left-0 bg-slate-50 dark:bg-slate-900 z-30 border-r border-slate-200 dark:border-slate-700">#</th>
-                              <th className="p-3 min-w-[180px] sticky left-10 bg-slate-50 dark:bg-slate-900 z-30 border-r border-slate-200 dark:border-slate-700">Nama Siswa</th>
-                              <th className="p-3 text-center min-w-[72px] border-r border-slate-200 dark:border-slate-700">Nilai</th>
+                              <th className="hidden sm:table-cell p-2.5 text-center w-10 min-w-[40px] sticky left-0 bg-slate-50 dark:bg-slate-900 z-30 border-b border-r border-slate-200 dark:border-slate-700">#</th>
+                              <th className="p-2.5 w-[136px] min-w-[136px] max-w-[136px] sm:w-[190px] sm:min-w-[190px] sm:max-w-[210px] sticky left-0 sm:left-10 bg-slate-50 dark:bg-slate-900 z-30 border-b border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.12)] whitespace-nowrap">Nama Siswa</th>
+                              <th className="p-2.5 text-center min-w-[60px] sm:min-w-[72px] border-b border-r border-slate-200 dark:border-slate-700 whitespace-nowrap">Nilai</th>
                               {rekapJawabanData.soal_list.map(q => (
                                 <th
                                   key={q.id_soal}
-                                  className="p-2.5 text-center min-w-[92px] max-w-[140px] border-r border-slate-200/70 dark:border-slate-700/70"
+                                  className="p-2 text-center min-w-[68px] sm:min-w-[84px] max-w-[120px] border-b border-r border-slate-200/70 dark:border-slate-700/70"
                                   title={String(q.pertanyaan || '').replace(/<[^>]+>/g, ' ').trim()}
                                 >
-                                  <div className="font-extrabold text-slate-700 dark:text-slate-200">No. {q.nomor_soal}</div>
-                                  <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                                  <div className="font-extrabold text-slate-700 dark:text-slate-200 whitespace-nowrap">No. {q.nomor_soal}</div>
+                                  <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-[9px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                     {q.tipe_soal}
                                   </span>
                                 </th>
                               ))}
                             </tr>
                             {/* Baris Kunci Jawaban Guru */}
-                            <tr className="bg-emerald-50/95 dark:bg-emerald-950/80 border-b-2 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 normal-case">
-                              <td className="p-2.5 text-center font-extrabold sticky left-0 bg-emerald-50 dark:bg-emerald-950 z-30 border-r border-emerald-200 dark:border-emerald-800">
+                            <tr className="bg-emerald-50/95 dark:bg-emerald-950/95 text-emerald-900 dark:text-emerald-200 normal-case">
+                              <td className="hidden sm:table-cell p-2 text-center font-extrabold sticky left-0 bg-emerald-50 dark:bg-emerald-950 z-30 border-b-2 border-r border-emerald-200 dark:border-emerald-800">
                                 <span className="material-symbols-outlined text-[15px] text-emerald-600 dark:text-emerald-400 align-middle">key</span>
                               </td>
-                              <td className="p-2.5 font-extrabold sticky left-10 bg-emerald-50 dark:bg-emerald-950 z-30 border-r border-emerald-200 dark:border-emerald-800">
-                                Kunci Jawaban Guru
+                              <td className="p-2 w-[136px] min-w-[136px] max-w-[136px] sm:w-[190px] sm:min-w-[190px] sm:max-w-[210px] font-extrabold sticky left-0 sm:left-10 bg-emerald-50 dark:bg-emerald-950 z-30 border-b-2 border-r border-emerald-200 dark:border-emerald-800 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.12)]">
+                                <div className="flex items-center gap-1 whitespace-nowrap truncate">
+                                  <span className="sm:hidden material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400 shrink-0">key</span>
+                                  <span className="truncate">Kunci Jawaban Guru</span>
+                                </div>
                               </td>
-                              <td className="p-2.5 text-center font-bold border-r border-emerald-200 dark:border-emerald-800 text-[11px]">
+                              <td className="p-2 text-center font-bold border-b-2 border-r border-emerald-200 dark:border-emerald-800 text-[11px] whitespace-nowrap">
                                 Kunci
                               </td>
-                              {rekapJawabanData.soal_list.map(q => (
-                                <td key={q.id_soal} className="p-2 text-center font-mono font-bold text-[11px] border-r border-emerald-200/70 dark:border-emerald-800/70 break-words max-w-[140px]">
-                                  {formatJawabanCell(q.kunci_jawaban)}
-                                </td>
-                              ))}
+                              {rekapJawabanData.soal_list.map(q => {
+                                const kunciFormatted = formatJawabanCell(q.kunci_jawaban);
+                                return (
+                                  <td
+                                    key={q.id_soal}
+                                    className="p-2 text-center font-mono font-bold text-[11px] border-b-2 border-r border-emerald-200/70 dark:border-emerald-800/70 min-w-[68px] sm:min-w-[84px] max-w-[120px]"
+                                    title={kunciFormatted}
+                                  >
+                                    <div className="line-clamp-2 max-w-[110px] mx-auto leading-snug break-words">
+                                      {kunciFormatted}
+                                    </div>
+                                  </td>
+                                );
+                              })}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -4078,16 +4192,19 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                               const isLulus = total >= 75;
                               return (
                                 <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
-                                  <td className="p-2.5 text-center font-bold text-slate-400 sticky left-0 bg-white dark:bg-slate-800 z-10 border-r border-slate-100 dark:border-slate-700">
+                                  <td className="hidden sm:table-cell p-2 text-center font-bold text-slate-400 sticky left-0 bg-white dark:bg-slate-800 z-10 border-b border-r border-slate-100 dark:border-slate-700">
                                     {idx + 1}
                                   </td>
-                                  <td className="p-2.5 sticky left-10 bg-white dark:bg-slate-800 z-10 border-r border-slate-100 dark:border-slate-700">
-                                    <div className="font-bold text-slate-800 dark:text-slate-100 leading-tight">{s.nama_lengkap}</div>
-                                    <div className="text-[10px] text-slate-400 font-mono">
+                                  <td className="p-2 w-[136px] min-w-[136px] max-w-[136px] sm:w-[190px] sm:min-w-[190px] sm:max-w-[210px] sticky left-0 sm:left-10 bg-white dark:bg-slate-800 z-10 border-b border-r border-slate-100 dark:border-slate-700 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)]">
+                                    <div className="font-bold text-slate-800 dark:text-slate-100 leading-tight truncate" title={s.nama_lengkap}>
+                                      <span className="sm:hidden text-slate-400 font-mono mr-1">{idx + 1}.</span>
+                                      {s.nama_lengkap}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400 font-mono truncate">
                                       {s.nisn || '-'} • {s.kelas_paralel ? `Paralel ${s.kelas_paralel}` : '-'}
                                     </div>
                                   </td>
-                                  <td className="p-2.5 text-center border-r border-slate-100 dark:border-slate-700">
+                                  <td className="p-2 text-center border-b border-r border-slate-100 dark:border-slate-700 whitespace-nowrap">
                                     <span className={`font-extrabold ${isLulus ? 'text-primary dark:text-primary-400' : 'text-rose-500'}`}>
                                       {total}
                                     </span>
@@ -4107,10 +4224,12 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                     return (
                                       <td
                                         key={q.id_soal}
-                                        className={`p-2 text-center font-mono text-[11px] border-r border-slate-100 dark:border-slate-700/60 break-words max-w-[140px] ${cellClass}`}
+                                        className={`p-2 text-center font-mono text-[11px] border-b border-r border-slate-100 dark:border-slate-700/60 min-w-[68px] sm:min-w-[84px] max-w-[120px] ${cellClass}`}
                                         title={isAnswered ? `${formatted} (Skor: ${ans?.skor_diperoleh ?? 0})` : 'Tidak dijawab'}
                                       >
-                                        {formatted}
+                                        <div className="line-clamp-2 max-w-[110px] mx-auto leading-snug break-words">
+                                          {formatted}
+                                        </div>
                                       </td>
                                     );
                                   })}

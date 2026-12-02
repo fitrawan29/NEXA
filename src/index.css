@@ -467,6 +467,15 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* Tables inside explicit scroll containers keep native table layout so sticky headers & min-width columns work */
+  .overflow-x-auto > table,
+  .overflow-auto > table,
+  .table-responsive > table {
+    display: table;
+    max-width: none !important;
+    overflow-x: visible;
+  }
+
   table:not([class*="w-"]) {
     width: 100%;
   }
@@ -493,10 +502,15 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Prevent long unspaced text/tokens from breaking viewport bounds */
-  p, span, h1, h2, h3, h4, h5, h6, td, th, li, a {
+  /* Prevent long unspaced text/tokens from breaking viewport bounds without crushing table columns */
+  p, span, h1, h2, h3, h4, h5, h6, li, a {
     overflow-wrap: break-word;
     word-break: break-word;
+  }
+
+  td, th {
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 }
 
