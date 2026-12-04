@@ -60,6 +60,20 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const [dataJadwal, setDataJadwal] = useState([]);
   const [activeExamTokens, setActiveExamTokens] = useState([]);
   const activeTokensTimerRef = useRef(null);
+  const [jadwalModal, setJadwalModal] = useState({ isOpen: false, data: null });
+  const [jadwalForm, setJadwalForm] = useState({
+    id_mapel: '',
+    target_kelas: '',
+    tanggal: '',
+    waktu_mulai_time: '',
+    waktu_selesai_time: '',
+    durasi_menit: 90,
+    durasi_token_menit: 5,
+    batas_pelanggaran: 3
+  });
+  const [filterJadwalStatus, setFilterJadwalStatus] = useState('ALL');
+  const [filterJadwalMapel, setFilterJadwalMapel] = useState('ALL');
+  const [isJadwalSubmitting, setIsJadwalSubmitting] = useState(false);
   const [dataAnalisis, setDataAnalisis] = useState([]);
   const [isAnalisisModalOpen, setIsAnalisisModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -239,6 +253,204 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     }, 1500);
   }, [user?.npsn, syncActiveTokensState]);
 
+  const toLocalDateInput = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const toLocalTimeInput = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+
+  const openCreateJadwalModal = () => {
+    const defaultMapel = dataMapel.length === 1 ? dataMapel[0] : null;
+    const defaultTarget = defaultMapel?.alokasi_kelas && !isUniversalAlloc(defaultMapel.alokasi_kelas)
+      ? defaultMapel.alokasi_kelas
+      : (user?.alokasi_kelas && !isUniversalAlloc(user.alokasi_kelas) ? user.alokasi_kelas : '');
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    setJadwalForm({
+      id_mapel: defaultMapel ? String(defaultMapel.id_mapel) : '',
+      target_kelas: defaultTarget,
+      tanggal: todayStr,
+      waktu_mulai_time: '08:00',
+      waktu_selesai_time: '09:30',
+      durasi_menit: 90,
+      durasi_token_menit: 5,
+      batas_pelanggaran: 3
+    });
+    setJadwalModal({ isOpen: true, data: null });
+  };
+
+  const openEditJadwalModal = (jadwal) => {
+    setJadwalForm({
+      id_mapel: String(jadwal.id_mapel || ''),
+      target_kelas: jadwal.target_kelas || '',
+      tanggal: toLocalDateInput(jadwal.waktu_mulai),
+      waktu_mulai_time: toLocalTimeInput(jadwal.waktu_mulai),
+      waktu_selesai_time: toLocalTimeInput(jadwal.waktu_selesai),
+      durasi_menit: jadwal.durasi_menit || 90,
+      durasi_token_menit: jadwal.durasi_token_menit || 5,
+      batas_pelanggaran: jadwal.batas_pelanggaran || 3
+    });
+    setJadwalModal({ isOpen: true, data: jadwal });
+  };
+
+  const handleSaveJadwal = async (e) => {
+    e.preventDefault();
+    const selectedMapelObj = dataMapel.find(m => String(m.id_mapel) === String(jadwalForm.id_mapel));
+    if (!selectedMapelObj) {
+      showMessage('Validasi Mapel', 'Pilih mata pelajaran yang Anda ampu terlebih dahulu.', 'error');
+      return;
+    }
+    const mulaiDt = new Date(`${jadwalForm.tanggal}T${jadwalForm.waktu_mulai_time}`);
+    const selesaiDt = new Date(`${jadwalForm.tanggal}T${jadwalForm.waktu_selesai_time}`);
+    if (isNaN(mulaiDt.getTime()) || isNaN(selesaiDt.getTime()) || selesaiDt <= mulaiDt) {
+      showMessage('Validasi Waktu', 'Jam selesai harus lebih besar dari jam mulai.', 'error');
+      return;
+    }
+
+    setIsJadwalSubmitting(true);
+    try {
+      const isEdit = Boolean(jadwalModal.data?.id_jadwal);
+      const payload = {
+        id_mapel: selectedMapelObj.id_mapel,
+        id_guru: guruId,
+        target_kelas: (jadwalForm.target_kelas || '').trim(),
+        waktu_mulai: mulaiDt.toISOString(),
+        waktu_selesai: selesaiDt.toISOString(),
+        durasi_menit: parseInt(jadwalForm.durasi_menit, 10) || 90,
+        durasi_token_menit: parseInt(jadwalForm.durasi_token_menit, 10) || 5,
+        batas_pelanggaran: parseInt(jadwalForm.batas_pelanggaran, 10) || 3
+      };
+
+      if (isEdit) {
+        payload.id_jadwal = jadwalModal.data.id_jadwal;
+      } else {
+        payload.browser_lockdown = true;
+        payload.acak_soal = true;
+        payload.acak_opsi = true;
+      }
+
+      const res = await api(isEdit ? 'update_jadwal' : 'create_jadwal', payload);
+      if (res.status === 'success') {
+        logActivity(isEdit ? 'UPDATE JADWAL' : 'CREATE JADWAL', `${selectedMapelObj.nama_mapel} (${payload.target_kelas || 'Semua Kelas'})`);
+        setJadwalModal({ isOpen: false, data: null });
+        showMessage('Berhasil', isEdit ? 'Jadwal ujian berhasil diperbarui.' : 'Jadwal ujian berhasil dibuat.', 'success');
+        await fetchData();
+      } else {
+        showMessage('Gagal', res.message || 'Gagal menyimpan jadwal ujian.', 'error');
+      }
+    } catch (err) {
+      showMessage('Error', err.message || 'Terjadi kesalahan saat menyimpan jadwal.', 'error');
+    } finally {
+      setIsJadwalSubmitting(false);
+    }
+  };
+
+  const handleUpdateStatusUjian = async (id_jadwal, status_baru) => {
+    if (status_baru === 'BELUM MULAI') {
+      if (!confirm('Reset jadwal ujian ini ke status BELUM MULAI? Jadwal akan dijadwalkan ulang ke besok.')) return;
+      if (!confirm('Konfirmasi kedua: Anda yakin ingin mereset status ujian ini ke BELUM MULAI?')) return;
+    }
+    setIsJadwalSubmitting(true);
+    try {
+      const now = await getTrueNow();
+      const targetJadwal = dataJadwal.find(j => j.id_jadwal === id_jadwal);
+      const updates = {};
+      if (status_baru === 'AKTIF') {
+        updates.waktu_mulai = new Date(now.getTime() - 60000).toISOString();
+        if (targetJadwal?.waktu_selesai && new Date(targetJadwal.waktu_selesai) > now) {
+          updates.waktu_selesai = targetJadwal.waktu_selesai;
+        } else {
+          const durMs = (Number(targetJadwal?.durasi_menit) || 120) * 60 * 1000;
+          updates.waktu_selesai = new Date(now.getTime() + durMs).toISOString();
+        }
+      } else if (status_baru === 'SELESAI') {
+        updates.waktu_selesai = new Date(now.getTime() - 60000).toISOString();
+      } else if (status_baru === 'BELUM MULAI') {
+        updates.waktu_mulai = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+        updates.waktu_selesai = new Date(now.getTime() + 26 * 60 * 60 * 1000).toISOString();
+      }
+
+      const res = await api('update_jadwal', { id_jadwal, ...updates });
+      if (res.status === 'success') {
+        logActivity('STATUS UJIAN', `Ubah status jadwal ${id_jadwal} menjadi ${status_baru}`);
+        showMessage('Berhasil', `Status ujian berhasil diubah menjadi ${status_baru}.`, 'success');
+        await fetchData();
+      } else {
+        showMessage('Gagal', res.message || 'Gagal mengubah status ujian.', 'error');
+      }
+    } catch (err) {
+      showMessage('Error', err.message || 'Terjadi kesalahan saat mengubah status ujian.', 'error');
+    } finally {
+      setIsJadwalSubmitting(false);
+    }
+  };
+
+  const handleRilisToken = async (id_jadwal) => {
+    setIsJadwalSubmitting(true);
+    try {
+      const now = await getTrueNow();
+      const newToken = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const nowIso = now.toISOString();
+      const res = await api('update_jadwal', {
+        id_jadwal,
+        token_aktif: newToken,
+        last_update_token: nowIso
+      });
+      if (res.status === 'success') {
+        setDataJadwal(prev => prev.map(j => j.id_jadwal === id_jadwal ? {
+          ...j,
+          token: newToken,
+          token_aktif: newToken,
+          last_update_token: nowIso
+        } : j));
+        logActivity('RILIS TOKEN', `Token ${newToken} untuk jadwal ${id_jadwal}`);
+        showMessage('Sukses', `Token ujian baru berhasil dirilis: ${newToken}`, 'success');
+      } else {
+        showMessage('Gagal', res.message || 'Gagal merilis token.', 'error');
+      }
+    } catch (err) {
+      showMessage('Error', err.message || 'Terjadi kesalahan saat merilis token.', 'error');
+    } finally {
+      setIsJadwalSubmitting(false);
+    }
+  };
+
+  const handleDeleteJadwal = async (id_jadwal) => {
+    if (!confirm('Hapus jadwal ujian ini? Tindakan ini akan menghapus jadwal dari daftar ujian.')) return;
+    if (!confirm('Konfirmasi kedua: Anda yakin ingin menghapus jadwal ujian ini secara permanen?')) return;
+    setIsJadwalSubmitting(true);
+    try {
+      const res = await api('delete_jadwal', { id_jadwal });
+      if (res.status === 'success') {
+        logActivity('DELETE JADWAL', `Menghapus jadwal ${id_jadwal}`);
+        showMessage('Berhasil', 'Jadwal ujian berhasil dihapus.', 'success');
+        await fetchData();
+      } else {
+        showMessage('Gagal', res.message || 'Gagal menghapus jadwal ujian.', 'error');
+      }
+    } catch (err) {
+      showMessage('Error', err.message || 'Terjadi kesalahan saat menghapus jadwal.', 'error');
+    } finally {
+      setIsJadwalSubmitting(false);
+    }
+  };
+
+  const filteredJadwalList = useMemo(() => {
+    return (dataJadwal || []).filter(j => {
+      if (filterJadwalStatus !== 'ALL' && j.status_ujian !== filterJadwalStatus) return false;
+      if (filterJadwalMapel !== 'ALL' && String(j.id_mapel) !== String(filterJadwalMapel)) return false;
+      return true;
+    });
+  }, [dataJadwal, filterJadwalStatus, filterJadwalMapel]);
+
   const fetchData = async () => {
     if (!user?.npsn || !guruId) return;
     const reqId = ++fetchReqIdRef.current;
@@ -248,12 +460,12 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       if (reqId !== fetchReqIdRef.current) return;
       if (resKelas.status === 'success') setDataKelas(resKelas.data || []);
 
-      if (activeTab === 'dashboard' || activeTab === 'akun' || activeTab === 'hasil' || activeTab === 'pemeriksaan' || activeTab === 'analisis_soal') {
+      if (activeTab === 'dashboard' || activeTab === 'jadwal' || activeTab === 'akun' || activeTab === 'hasil' || activeTab === 'pemeriksaan' || activeTab === 'analisis_soal') {
         const requests = [
           api('get_mapel_guru', { id_guru: guruId }),
           api('get_jadwal_pengawas', { id_guru: guruId })
         ];
-        if (activeTab === 'dashboard') {
+        if (activeTab === 'dashboard' || activeTab === 'jadwal') {
           requests.push(api('get_active_exam_tokens', {}));
         }
         const [resMapel, resJadwal, resActiveTokens] = await Promise.all(requests);
@@ -1139,6 +1351,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       title: 'Akademik',
       items: [
         { id: 'bank_soal', label: 'Bank Soal & Narasi', icon: 'quiz' },
+        { id: 'jadwal', label: 'Jadwal & Buka Ujian', icon: 'event_note' },
         { id: 'pemeriksaan', label: 'Pemeriksaan Uraian', icon: 'draw' },
         { id: 'analisis_soal', label: 'Analisis Butir Soal', icon: 'analytics' },
         { id: 'hasil', label: 'Hasil & Rekap Nilai', icon: 'assessment' }
@@ -1155,6 +1368,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const bottomBarItems = [
     { id: 'dashboard', label: 'Beranda', icon: 'dashboard' },
     { id: 'bank_soal', label: 'Bank Soal', icon: 'quiz' },
+    { id: 'jadwal', label: 'Jadwal', icon: 'event_note' },
     { id: 'pemeriksaan', label: 'Pemeriksaan Uraian', icon: 'draw' },
     { id: 'analisis_soal', label: 'Analisis Butir Soal', icon: 'analytics' },
     { id: 'hasil', label: 'Rekap Nilai', icon: 'assessment' },
@@ -1164,6 +1378,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const tabTitleMap = {
     dashboard: 'Beranda Guru',
     bank_soal: 'Bank Soal & Narasi',
+    jadwal: 'Jadwal & Buka Ujian',
     pemeriksaan: 'Pemeriksaan Manual Uraian',
     analisis_soal: 'Analisis Butir Soal',
     hasil: 'Hasil & Rekap Evaluasi',
@@ -1173,6 +1388,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const tabSubtitleMap = {
     dashboard: 'Ringkasan tugas mengajar, pembuatan soal, dan status penilaian',
     bank_soal: 'Kelola butir soal evaluasi, narasi soal stimulus, dan skema penilaian',
+    jadwal: 'Buat jadwal ujian, atur waktu pelaksanaan, dan buka sesi ujian untuk mata pelajaran yang diampu',
     pemeriksaan: 'Penilaian dan pemberian skor jawaban uraian siswa secara manual',
     analisis_soal: 'Evaluasi tingkat kesukaran, daya pembeda, dan perbandingan respon siswa',
     hasil: 'Rekapitulasi nilai, antrean koreksi uraian, dan analisis butir soal',
@@ -1843,16 +2059,25 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     )}
                   </div>
 
-                  {/* Jadwal Ujian Saya (dari Admin) */}
+                  {/* Jadwal Ujian Saya */}
                   <div className="bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-2.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-700/60">
+                    <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-700/60 gap-2">
                       <h4 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                         <span className="material-symbols-outlined text-primary text-base">event_upcoming</span>
                         Jadwal Ujian Saya
                       </h4>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                        {(dataJadwal || []).filter(j => j.status_ujian !== 'SELESAI').length} Aktif/Mendatang
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                          {(dataJadwal || []).filter(j => j.status_ujian !== 'SELESAI').length} Aktif/Mendatang
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => navigateTab('jadwal')}
+                          className="text-[11px] font-bold text-primary hover:text-primary-700 transition-colors"
+                        >
+                          Kelola →
+                        </button>
+                      </div>
                     </div>
                     {(dataJadwal || []).filter(j => j.status_ujian !== 'SELESAI').length > 0 ? (
                       <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -1860,7 +2085,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                           <div key={j.id_jadwal} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <p className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{j.nama_mapel || '-'}</p>
-                              <p className="text-[10px] text-slate-500 truncate">Kelas: {j.target_kelas || '-'} • {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) : '-'}</p>
+                              <p className="text-[10px] text-slate-500 truncate">Kelas: {j.target_kelas || 'Semua Kelas'} • {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) : '-'}</p>
                               {j.status_ujian === 'AKTIF' && (
                                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                   <span className="text-[10px] text-slate-500">Token:</span>
@@ -1881,14 +2106,35 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                 </div>
                               )}
                             </div>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${j.status_ujian === 'AKTIF' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
-                              {j.status_ujian}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {j.status_ujian !== 'AKTIF' && (
+                                <button
+                                  type="button"
+                                  disabled={isJadwalSubmitting}
+                                  onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'AKTIF')}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50"
+                                >
+                                  Buka Ujian
+                                </button>
+                              )}
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${j.status_ujian === 'AKTIF' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
+                                {j.status_ujian}
+                              </span>
+                            </div>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-400 py-2">Belum ada jadwal ujian aktif atau mendatang untuk mapel Anda.</p>
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <p className="text-xs text-slate-400">Belum ada jadwal ujian aktif atau mendatang untuk mapel Anda.</p>
+                        <button
+                          type="button"
+                          onClick={() => { navigateTab('jadwal'); openCreateJadwalModal(); }}
+                          className="px-2.5 py-1.5 rounded-lg bg-primary/10 text-primary dark:text-primary-400 font-bold text-[11px] hover:bg-primary/15 transition-colors shrink-0"
+                        >
+                          + Buat Jadwal
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1928,6 +2174,17 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                     <div className="grid grid-cols-2 gap-2">
                       <button
+                        onClick={() => navigateTab('jadwal')}
+                        className="col-span-2 p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 hover:border-primary/50 hover:bg-primary/5 dark:hover:bg-primary/10 text-left transition-all group flex items-center gap-3"
+                      >
+                        <span className="material-symbols-outlined text-primary text-lg shrink-0 group-hover:scale-110 transition-transform">event_note</span>
+                        <div>
+                          <p className="font-bold text-xs text-slate-800 dark:text-slate-200">Jadwal & Buka Ujian</p>
+                          <p className="text-[10px] text-slate-400">Buat jadwal &amp; buka sesi ujian mapel Anda</p>
+                        </div>
+                      </button>
+
+                      <button
                         onClick={() => navigateTab('bank_soal')}
                         className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 hover:border-primary/50 hover:bg-primary/10 dark:hover:bg-primary/5 text-left transition-all group"
                       >
@@ -1966,6 +2223,303 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ================= TAB: JADWAL & BUKA UJIAN ================= */}
+          {activeTab === 'jadwal' && (
+            <div className="space-y-4 animate-fade-in-up">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg sm:text-xl">Jadwal &amp; Pelaksanaan Ujian</h3>
+                    <StatusBadge variant="neutral" size="xs">{filteredJadwalList.length} Jadwal</StatusBadge>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Buat jadwal ujian, buka/akhiri sesi ujian, dan kelola token untuk mata pelajaran yang Anda ampu</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openCreateJadwalModal}
+                  disabled={dataMapel.length === 0}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-sm transition-all min-h-[44px] disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                  <span>Buat Jadwal Ujian</span>
+                </button>
+              </div>
+
+              {/* Filter Bar */}
+              <div className="bg-white dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <select
+                  value={filterJadwalMapel}
+                  onChange={(e) => setFilterJadwalMapel(e.target.value)}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 min-h-[40px]"
+                >
+                  <option value="ALL">Semua Mata Pelajaran Diampu ({dataMapel.length})</option>
+                  {dataMapel.map(m => (
+                    <option key={m.id_mapel} value={m.id_mapel}>{m.nama_mapel}</option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {['ALL', 'AKTIF', 'BELUM MULAI', 'SELESAI'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setFilterJadwalStatus(st)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        filterJadwalStatus === st
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      {st === 'ALL' ? 'Semua Status' : st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {isLoading && dataJadwal.length === 0 ? (
+                <TableSkeleton rows={4} />
+              ) : filteredJadwalList.length === 0 ? (
+                <EmptyState
+                  icon="event_note"
+                  title="Belum Ada Jadwal Ujian"
+                  description={dataMapel.length === 0
+                    ? 'Anda belum memiliki mata pelajaran yang ditugaskan oleh admin sekolah.'
+                    : 'Klik tombol "Buat Jadwal Ujian" untuk menjadwalkan ujian mata pelajaran Anda.'}
+                />
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden md:block bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/80 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-slate-700/80 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <th className="py-3 px-3 text-center w-10">#</th>
+                            <th className="py-3 px-4">Mata Pelajaran &amp; Target</th>
+                            <th className="py-3 px-4">Waktu Pelaksanaan</th>
+                            <th className="py-3 px-4">Token Ujian</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs sm:text-sm">
+                          {filteredJadwalList.map((j, idx) => (
+                            <tr key={j.id_jadwal} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/30 transition-colors">
+                              <td className="py-3 px-3 text-center font-mono text-slate-400 text-xs">{idx + 1}</td>
+                              <td className="py-3 px-4">
+                                <span className="font-bold text-slate-800 dark:text-slate-100 block">{j.nama_mapel || '-'}</span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  Target: {j.target_kelas || 'Semua Kelas'} • Durasi {j.durasi_menit || 90} menit
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                                <span className="block font-semibold">
+                                  {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} - {j.waktu_selesai ? new Date(j.waktu_selesai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-mono font-bold text-sm text-primary dark:text-primary-400">
+                                    {j.token_aktif || j.token || '-'}
+                                  </span>
+                                  {(j.token_aktif || j.token) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(j.token_aktif || j.token);
+                                        showMessage('Disalin', 'Token ujian berhasil disalin!', 'success');
+                                      }}
+                                      className="p-1 text-slate-400 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors"
+                                      title="Salin Token"
+                                    >
+                                      <span className="material-symbols-outlined text-[15px]">content_copy</span>
+                                    </button>
+                                  )}
+                                  {j.status_ujian === 'AKTIF' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRilisToken(j.id_jadwal)}
+                                        disabled={isJadwalSubmitting}
+                                        className="px-2 py-0.5 rounded text-[11px] font-bold bg-primary/10 hover:bg-primary/20 text-primary dark:text-primary-400 transition-colors inline-flex items-center gap-0.5 disabled:opacity-50"
+                                        title="Rilis Token Baru"
+                                      >
+                                        <span className="material-symbols-outlined text-[13px]">autorenew</span>
+                                        <span>Rilis</span>
+                                      </button>
+                                      <TokenCountdown lastUpdate={j.last_update_token} intervalMinutes={j.durasi_token_menit || 5} onExpire={refreshActiveTokens} />
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <StatusBadge status={j.status_ujian} pulse={j.status_ujian === 'AKTIF'} />
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                  {j.status_ujian !== 'AKTIF' && j.status_ujian !== 'SELESAI' && (
+                                    <button
+                                      type="button"
+                                      disabled={isJadwalSubmitting}
+                                      onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'AKTIF')}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50"
+                                    >
+                                      Buka Ujian
+                                    </button>
+                                  )}
+                                  {j.status_ujian === 'AKTIF' && (
+                                    <button
+                                      type="button"
+                                      disabled={isJadwalSubmitting}
+                                      onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'SELESAI')}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors disabled:opacity-50"
+                                    >
+                                      Akhiri
+                                    </button>
+                                  )}
+                                  {j.status_ujian === 'SELESAI' && (
+                                    <button
+                                      type="button"
+                                      disabled={isJadwalSubmitting}
+                                      onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'BELUM MULAI')}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition-colors disabled:opacity-50"
+                                    >
+                                      Reset
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditJadwalModal(j)}
+                                    className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                                    title="Edit Jadwal"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isJadwalSubmitting}
+                                    onClick={() => handleDeleteJadwal(j.id_jadwal)}
+                                    className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50"
+                                    title="Hapus Jadwal"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Mobile Card List */}
+                  <div className="md:hidden space-y-2.5">
+                    {filteredJadwalList.map((j) => (
+                      <div key={j.id_jadwal} className="bg-white dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-slate-800 dark:text-white truncate">{j.nama_mapel || '-'}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Target: {j.target_kelas || 'Semua Kelas'} • {j.durasi_menit || 90} menit
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'} • {j.waktu_mulai ? new Date(j.waktu_mulai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} - {j.waktu_selesai ? new Date(j.waktu_selesai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                            </p>
+                          </div>
+                          <StatusBadge status={j.status_ujian} pulse={j.status_ujian === 'AKTIF'} />
+                        </div>
+
+                        {j.status_ujian === 'AKTIF' && (
+                          <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-slate-100 dark:border-slate-700/60">
+                            <span className="text-[11px] text-slate-500">Token:</span>
+                            <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                              {j.token_aktif || j.token || '-'}
+                            </span>
+                            {(j.token_aktif || j.token) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(j.token_aktif || j.token);
+                                  showMessage('Disalin', 'Token ujian berhasil disalin!', 'success');
+                                }}
+                                className="p-1 text-slate-400 hover:text-primary"
+                                title="Salin Token"
+                              >
+                                <span className="material-symbols-outlined text-[15px]">content_copy</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRilisToken(j.id_jadwal)}
+                              disabled={isJadwalSubmitting}
+                              className="px-2 py-0.5 rounded text-[11px] font-bold bg-primary/10 text-primary dark:text-primary-400"
+                            >
+                              Rilis Baru
+                            </button>
+                            <TokenCountdown lastUpdate={j.last_update_token} intervalMinutes={j.durasi_token_menit || 5} onExpire={refreshActiveTokens} />
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60">
+                          {j.status_ujian !== 'AKTIF' && j.status_ujian !== 'SELESAI' && (
+                            <button
+                              type="button"
+                              disabled={isJadwalSubmitting}
+                              onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'AKTIF')}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-white min-h-[36px]"
+                            >
+                              Buka Ujian
+                            </button>
+                          )}
+                          {j.status_ujian === 'AKTIF' && (
+                            <button
+                              type="button"
+                              disabled={isJadwalSubmitting}
+                              onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'SELESAI')}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 min-h-[36px]"
+                            >
+                              Akhiri
+                            </button>
+                          )}
+                          {j.status_ujian === 'SELESAI' && (
+                            <button
+                              type="button"
+                              disabled={isJadwalSubmitting}
+                              onClick={() => handleUpdateStatusUjian(j.id_jadwal, 'BELUM MULAI')}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 min-h-[36px]"
+                            >
+                              Reset
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditJadwalModal(j)}
+                            className="p-2 text-primary hover:bg-primary/10 rounded-lg"
+                            title="Edit Jadwal"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isJadwalSubmitting}
+                            onClick={() => handleDeleteJadwal(j.id_jadwal)}
+                            className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg"
+                            title="Hapus Jadwal"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -4395,6 +4949,224 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           onClose={() => setFormNarasi({ isOpen: false, data: null })}
           onSave={saveSoal}
         />
+      )}
+
+      {/* Modal Buat / Edit Jadwal Ujian */}
+      {jadwalModal.isOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-fade-in">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden animate-scale-up max-h-[90vh] flex flex-col">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/80">
+              <div>
+                <h3 className="font-bold text-base sm:text-lg text-slate-800 dark:text-white">
+                  {jadwalModal.data ? 'Edit Jadwal Ujian' : 'Buat Jadwal Ujian Baru'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Khusus mata pelajaran yang Anda ampu
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJadwalModal({ isOpen: false, data: null })}
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+            <form onSubmit={handleSaveJadwal} className="p-4 sm:p-5 overflow-y-auto space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Mata Pelajaran</label>
+                <select
+                  value={jadwalForm.id_mapel}
+                  onChange={(e) => {
+                    const selectedId = e.target.value;
+                    const selectedM = dataMapel.find(m => String(m.id_mapel) === String(selectedId));
+                    const alloc = selectedM?.alokasi_kelas;
+                    setJadwalForm(prev => ({
+                      ...prev,
+                      id_mapel: selectedId,
+                      target_kelas: (alloc && !isUniversalAlloc(alloc)) ? alloc : prev.target_kelas
+                    }));
+                  }}
+                  required
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                >
+                  <option value="">Pilih Mata Pelajaran</option>
+                  {dataMapel.map(m => (
+                    <option key={m.id_mapel} value={m.id_mapel}>
+                      {m.nama_mapel} {m.alokasi_kelas && !isUniversalAlloc(m.alokasi_kelas) ? `(${m.alokasi_kelas})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">Target Kelas / Tingkat Ujian</label>
+                  <span className="text-[10px] text-slate-400">Pisahkan koma (,) untuk multi-kelas</span>
+                </div>
+                <input
+                  value={jadwalForm.target_kelas}
+                  onChange={(e) => setJadwalForm(prev => ({ ...prev, target_kelas: e.target.value }))}
+                  placeholder="Semua Tingkat (Umum)"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                />
+                <div className="mt-1.5">
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      let nextTarget = '';
+                      if (val === '__ALL__') {
+                        nextTarget = '';
+                      } else if (!jadwalForm.target_kelas) {
+                        nextTarget = val;
+                      } else {
+                        const existing = splitCompoundTargets(jadwalForm.target_kelas);
+                        nextTarget = existing.includes(val) ? jadwalForm.target_kelas : [...existing, val].join(', ');
+                      }
+                      setJadwalForm(prev => ({ ...prev, target_kelas: nextTarget }));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2 dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800"
+                  >
+                    <option value="" disabled>+ Tambah Kelas / Pilih Preset Target...</option>
+                    <option value="__ALL__">Semua Tingkat (Umum)</option>
+                    <optgroup label="Tingkat / Angkatan (Semua Kelas)">
+                      {Array.from(new Set(dataKelas.map(k => String(k.tingkat || '').trim()).filter(Boolean)))
+                        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+                        .map(t => (
+                          <option key={`tingkat-${t}`} value={`Tingkat ${t} (Semua)`}>Tingkat {t} (Semua)</option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="Kelas Paralel Spesifik">
+                      {Array.from(new Set(
+                        dataKelas
+                          .filter(k => k.tingkat && k.kelas_paralel)
+                          .map(k => `${String(k.tingkat || '').trim()} ${String(k.kelas_paralel || '').trim()}`)
+                      ))
+                        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+                        .map(val => (
+                          <option key={val} value={val}>{val}</option>
+                        ))}
+                    </optgroup>
+                  </select>
+                </div>
+                {jadwalForm.target_kelas && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {splitCompoundTargets(jadwalForm.target_kelas).map((cls, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800"
+                      >
+                        <span>{cls}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const remaining = splitCompoundTargets(jadwalForm.target_kelas).filter((_, i) => i !== idx);
+                            setJadwalForm(prev => ({ ...prev, target_kelas: remaining.join(', ') }));
+                          }}
+                          className="hover:text-rose-600 dark:hover:text-rose-400 font-bold ml-0.5"
+                          title={`Hapus ${cls}`}
+                        >
+                          &times;
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tanggal Ujian</label>
+                  <input
+                    type="date"
+                    value={jadwalForm.tanggal}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, tanggal: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Jam Mulai</label>
+                  <input
+                    type="time"
+                    value={jadwalForm.waktu_mulai_time}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, waktu_mulai_time: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Jam Selesai</label>
+                  <input
+                    type="time"
+                    value={jadwalForm.waktu_selesai_time}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, waktu_selesai_time: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Durasi Ujian (Menit)</label>
+                  <input
+                    type="number"
+                    min="5"
+                    max="600"
+                    value={jadwalForm.durasi_menit}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, durasi_menit: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Interval Token (Menit)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="120"
+                    value={jadwalForm.durasi_token_menit}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, durasi_token_menit: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Batas Pelanggaran</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={jadwalForm.batas_pelanggaran}
+                    onChange={(e) => setJadwalForm(prev => ({ ...prev, batas_pelanggaran: e.target.value }))}
+                    required
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setJadwalModal({ isOpen: false, data: null })}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors min-h-[40px]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isJadwalSubmitting}
+                  className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-primary hover:bg-primary/90 text-white shadow-sm transition-all min-h-[40px] disabled:opacity-50"
+                >
+                  {isJadwalSubmitting ? 'Menyimpan...' : (jadwalModal.data ? 'Simpan Perubahan' : 'Buat Jadwal')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
