@@ -74,6 +74,20 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const [filterJadwalStatus, setFilterJadwalStatus] = useState('ALL');
   const [filterJadwalMapel, setFilterJadwalMapel] = useState('ALL');
   const [isJadwalSubmitting, setIsJadwalSubmitting] = useState(false);
+  const [selectedMonitoringJadwal, setSelectedMonitoringJadwal] = useState(null);
+  const [dataLog, setDataLog] = useState([]);
+  const [monitoringFilterStatus, setMonitoringFilterStatus] = useState('ALL');
+  const [monitoringFilterKelas, setMonitoringFilterKelas] = useState('ALL');
+  const [monitoringSearch, setMonitoringSearch] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState({
+    isOpen: false,
+    type: '',
+    title: '',
+    message: '',
+    icon: '',
+    actionText: '',
+    onConfirm: null
+  });
   const [dataAnalisis, setDataAnalisis] = useState([]);
   const [isAnalisisModalOpen, setIsAnalisisModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -451,6 +465,139 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     });
   }, [dataJadwal, filterJadwalStatus, filterJadwalMapel]);
 
+  const { monitoringMetrics, filteredMonitoringLogs } = useMemo(() => {
+    const total = dataLog.length;
+    const mengerjakans = dataLog.filter(l => !l.is_blocked && l.status_ujian !== 'SELESAI');
+    const selesais = dataLog.filter(l => l.status_ujian === 'SELESAI');
+    const terblokirs = dataLog.filter(l => l.is_blocked);
+
+    const filtered = dataLog.filter(l => {
+      const matchesStatus = monitoringFilterStatus === 'ALL'
+        ? true
+        : monitoringFilterStatus === 'TERBLOKIR'
+          ? l.is_blocked
+          : monitoringFilterStatus === 'SEDANG KERJA'
+            ? (!l.is_blocked && l.status_ujian !== 'SELESAI')
+            : l.status_ujian === monitoringFilterStatus;
+
+      const kelas = `${l.angkatan || ''} ${l.kelas_paralel || ''}`.trim();
+      const matchesKelas = monitoringFilterKelas === 'ALL' || !monitoringFilterKelas || kelas === monitoringFilterKelas;
+
+      const q = monitoringSearch.toLowerCase();
+      const matchesSearch = !q || (l.nama_lengkap || '').toLowerCase().includes(q) || (l.nisn || '').includes(q);
+
+      return matchesStatus && matchesKelas && matchesSearch;
+    });
+
+    return {
+      monitoringMetrics: {
+        total,
+        mengerjakan: mengerjakans.length,
+        selesai: selesais.length,
+        terblokir: terblokirs.length
+      },
+      filteredMonitoringLogs: filtered
+    };
+  }, [dataLog, monitoringFilterStatus, monitoringFilterKelas, monitoringSearch]);
+
+  const selectedMonitoringJadwalObj = useMemo(() => {
+    return (dataJadwal || []).find(j => j.id_jadwal === selectedMonitoringJadwal) || null;
+  }, [dataJadwal, selectedMonitoringJadwal]);
+
+  const availableMonitoringClasses = useMemo(() => {
+    const classes = new Set();
+    (guruAssignedKelas || []).forEach(k => {
+      const name = `${k.tingkat || ''} ${k.kelas_paralel || ''}`.trim();
+      if (name) classes.add(name);
+    });
+    return Array.from(classes).sort();
+  }, [guruAssignedKelas]);
+
+  const refreshMonitoringLogs = async (jadwalId = selectedMonitoringJadwal) => {
+    if (!jadwalId) return;
+    try {
+      const logRes = await api('monitoring_ujian', { id_jadwal: jadwalId, id_guru: guruId });
+      if (logRes.status === 'success') setDataLog(logRes.data || []);
+    } catch (err) {
+      console.error('Monitoring refresh error:', err);
+    }
+  };
+
+  const handleBlock = (idLog) => {
+    setConfirmDialog({
+      isOpen: true,
+      type: 'block',
+      title: 'Blokir Peserta Ujian',
+      message: 'Apakah Anda yakin ingin memblokir peserta ini dari ujian?',
+      icon: 'gpp_bad',
+      actionText: 'Blokir Peserta',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        await api('catat_pelanggaran', { id_log: idLog, force_block: true });
+        await logActivity('BLOCK', `Siswa Log (${idLog})`);
+        setIsLoading(false);
+        refreshMonitoringLogs(selectedMonitoringJadwal);
+      }
+    });
+  };
+
+  const handleUnblock = (studentOrLog) => {
+    const idLog = typeof studentOrLog === 'object' ? studentOrLog.id_log : studentOrLog;
+    const idSiswa = typeof studentOrLog === 'object' ? studentOrLog.id_siswa : null;
+
+    setConfirmDialog({
+      isOpen: true,
+      type: 'unblock',
+      title: 'Buka Blokir Peserta',
+      message: 'Apakah Anda yakin ingin membuka blokir siswa ini agar dapat melanjutkan ujian?',
+      icon: 'lock_open',
+      actionText: 'Buka Blokir',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        await api('buka_blokir', {
+          id_log: idLog,
+          id_siswa: idSiswa,
+          id_jadwal: selectedMonitoringJadwal,
+          p_id_siswa: idSiswa,
+          p_id_jadwal: selectedMonitoringJadwal
+        });
+        await logActivity('UNBLOCK', `Siswa Log (${idLog || idSiswa})`);
+        setIsLoading(false);
+        refreshMonitoringLogs(selectedMonitoringJadwal);
+      }
+    });
+  };
+
+  const handleResetSesiUjian = (studentOrLog) => {
+    const idSiswa = typeof studentOrLog === 'object' ? studentOrLog.id_siswa : studentOrLog;
+    const idLog = typeof studentOrLog === 'object' ? studentOrLog.id_log : null;
+
+    setConfirmDialog({
+      isOpen: true,
+      type: 'reset',
+      title: 'Reset Sesi Ujian Siswa',
+      message: 'Sesi ujian siswa akan direset sehingga siswa dapat masuk kembali ke ujian ini. Lanjutkan?',
+      icon: 'restart_alt',
+      actionText: 'Reset Sesi',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        await api('reset_sesi_siswa', {
+          id_siswa: idSiswa,
+          id_jadwal: selectedMonitoringJadwal,
+          p_id_siswa: idSiswa,
+          p_id_jadwal: selectedMonitoringJadwal,
+          id_log: idLog
+        });
+        await logActivity('RESET_SESI', `Siswa Sesi (${idSiswa})`);
+        setIsLoading(false);
+        refreshMonitoringLogs(selectedMonitoringJadwal);
+      }
+    });
+  };
+
   const fetchData = async () => {
     if (!user?.npsn || !guruId) return;
     const reqId = ++fetchReqIdRef.current;
@@ -460,7 +607,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       if (reqId !== fetchReqIdRef.current) return;
       if (resKelas.status === 'success') setDataKelas(resKelas.data || []);
 
-      if (activeTab === 'dashboard' || activeTab === 'jadwal' || activeTab === 'akun' || activeTab === 'hasil' || activeTab === 'pemeriksaan' || activeTab === 'analisis_soal') {
+      if (activeTab === 'dashboard' || activeTab === 'jadwal' || activeTab === 'monitoring' || activeTab === 'akun' || activeTab === 'hasil' || activeTab === 'pemeriksaan' || activeTab === 'analisis_soal') {
         const requests = [
           api('get_mapel_guru', { id_guru: guruId }),
           api('get_jadwal_pengawas', { id_guru: guruId })
@@ -473,6 +620,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
         if (resMapel.status === 'success') setDataMapel(resMapel.data || []);
         if (resJadwal.status === 'success') setDataJadwal(resJadwal.data || []);
         if (resActiveTokens && resActiveTokens.status === 'success') setActiveExamTokens(resActiveTokens.data || []);
+
+        if (activeTab === 'monitoring') {
+          if (selectedMonitoringJadwal) {
+            const logRes = await api('monitoring_ujian', { id_jadwal: selectedMonitoringJadwal, id_guru: guruId });
+            if (reqId !== fetchReqIdRef.current) return;
+            if (logRes.status === 'success') setDataLog(logRes.data || []);
+          } else {
+            setDataLog([]);
+          }
+        }
       } else if (activeTab === 'bank_soal') {
         const [res, resJadwal] = await Promise.all([
           api('get_mapel_guru', { id_guru: guruId }),
@@ -512,7 +669,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       clearInterval(interval);
       if (activeTokensTimerRef.current) clearTimeout(activeTokensTimerRef.current);
     };
-  }, [activeTab, selectedMapel]);
+  }, [activeTab, selectedMapel, selectedMonitoringJadwal]);
 
   useEffect(() => {
     if (user?.npsn && selectedMapel) {
@@ -1379,6 +1536,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     dashboard: 'Beranda Guru',
     bank_soal: 'Bank Soal & Narasi',
     jadwal: 'Jadwal & Buka Ujian',
+    monitoring: 'Live Monitoring Ujian',
     pemeriksaan: 'Pemeriksaan Manual Uraian',
     analisis_soal: 'Analisis Butir Soal',
     hasil: 'Hasil & Rekap Evaluasi',
@@ -1389,10 +1547,48 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
     dashboard: 'Ringkasan tugas mengajar, pembuatan soal, dan status penilaian',
     bank_soal: 'Kelola butir soal evaluasi, narasi soal stimulus, dan skema penilaian',
     jadwal: 'Buat jadwal ujian, atur waktu pelaksanaan, dan buka sesi ujian untuk mata pelajaran yang diampu',
+    monitoring: 'Live Proctoring HUD & Intervensi Peserta secara real-time',
     pemeriksaan: 'Penilaian dan pemberian skor jawaban uraian siswa secara manual',
     analisis_soal: 'Evaluasi tingkat kesukaran, daya pembeda, dan perbandingan respon siswa',
     hasil: 'Rekapitulasi nilai, antrean koreksi uraian, dan analisis butir soal',
     akun: 'Kelola foto profil, avatar, dan keamanan akun guru'
+  };
+
+  const renderConfirmDialog = () => {
+    if (!confirmDialog.isOpen) return null;
+    return (
+      <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 dark:border-slate-700 animate-scale-up">
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${
+            confirmDialog.type === 'unblock' ? 'bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary-400' :
+            confirmDialog.type === 'block' ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' :
+            'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
+          }`}>
+            <span className="material-symbols-outlined text-2xl">{confirmDialog.icon}</span>
+          </div>
+          <h4 className="font-bold text-base text-slate-800 dark:text-white mb-1">{confirmDialog.title}</h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">{confirmDialog.message}</p>
+          <div className="flex gap-2.5 justify-end">
+            <button
+              onClick={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+            >
+              Batal
+            </button>
+            <button
+              onClick={confirmDialog.onConfirm}
+              className={`px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-all active:scale-95 ${
+                confirmDialog.type === 'unblock' ? 'bg-primary hover:bg-primary/90' :
+                confirmDialog.type === 'block' ? 'bg-rose-600 hover:bg-rose-700' :
+                'bg-amber-600 hover:bg-amber-700'
+              }`}
+            >
+              {confirmDialog.actionText}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   // =========================================================================
@@ -2107,6 +2303,15 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
+                              {j.status_ujian === 'AKTIF' && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setSelectedMonitoringJadwal(j.id_jadwal); navigateTab('monitoring'); }}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-primary/10 text-primary dark:text-primary-400 hover:bg-primary/15 transition-colors"
+                                >
+                                  Monitoring
+                                </button>
+                              )}
                               {j.status_ujian !== 'AKTIF' && (
                                 <button
                                   type="button"
@@ -2362,6 +2567,15 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                  {j.status_ujian === 'AKTIF' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => { setSelectedMonitoringJadwal(j.id_jadwal); navigateTab('monitoring'); }}
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-primary/10 dark:bg-primary/10 text-primary dark:text-primary-400 hover:bg-primary/15 transition-colors"
+                                    >
+                                      Monitoring
+                                    </button>
+                                  )}
                                   {j.status_ujian !== 'AKTIF' && j.status_ujian !== 'SELESAI' && (
                                     <button
                                       type="button"
@@ -2466,7 +2680,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                           </div>
                         )}
 
-                        <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60">
+                        <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex-wrap">
+                          {j.status_ujian === 'AKTIF' && (
+                            <button
+                              type="button"
+                              onClick={() => { setSelectedMonitoringJadwal(j.id_jadwal); navigateTab('monitoring'); }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary dark:text-primary-400 min-h-[36px]"
+                            >
+                              Monitoring
+                            </button>
+                          )}
                           {j.status_ujian !== 'AKTIF' && j.status_ujian !== 'SELESAI' && (
                             <button
                               type="button"
@@ -2517,6 +2740,387 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                         </div>
                       </div>
                     ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ================= TAB: LIVE MONITORING UJIAN ================= */}
+          {activeTab === 'monitoring' && (
+            <div className="space-y-5 animate-fade-in-up">
+              {/* Monitoring Navigation Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedMonitoringJadwal(null); navigateTab('jadwal'); }}
+                    className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors min-h-[44px] min-w-[44px]"
+                    title="Kembali ke Jadwal"
+                  >
+                    <span className="material-symbols-outlined text-xl">arrow_back</span>
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-sm sm:text-base text-slate-800 dark:text-white truncate">
+                      {selectedMonitoringJadwalObj?.nama_mapel || 'Monitoring Ujian Real-Time'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Live Proctoring HUD &amp; Intervensi Peserta
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <select
+                    value={selectedMonitoringJadwal || ''}
+                    onChange={(e) => setSelectedMonitoringJadwal(e.target.value)}
+                    className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                  >
+                    <option value="">Pilih Jadwal Ujian</option>
+                    {dataJadwal.map(j => (
+                      <option key={j.id_jadwal} value={j.id_jadwal}>
+                        {j.nama_mapel} ({j.status_ujian})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      refreshMonitoringLogs(selectedMonitoringJadwal);
+                      if (showMessage) showMessage('Data Disegarkan', 'Data pemantauan peserta berhasil diperbarui.', 'info');
+                    }}
+                    className="h-10 px-3.5 rounded-xl bg-primary text-white hover:bg-primary-600 transition-colors flex items-center gap-1.5 text-xs font-bold shadow-sm shadow-primary/20 min-h-[44px]"
+                    title="Segarkan Monitoring Peserta"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">refresh</span>
+                    <span>Segarkan Data</span>
+                  </button>
+                </div>
+              </div>
+
+              {!selectedMonitoringJadwal ? (
+                <EmptyState
+                  icon="visibility"
+                  title="Pilih Jadwal Ujian"
+                  description="Silakan pilih salah satu jadwal ujian aktif di atas untuk memulai pemantauan sesi peserta secara langsung."
+                />
+              ) : (
+                <>
+                  {/* 4 Summary Metric KPI Cards */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-2xl">groups</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Total Peserta</p>
+                        <h4 className="text-2xl font-black text-slate-800 dark:text-white">{monitoringMetrics.total}</h4>
+                      </div>
+                    </div>
+
+                    <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-primary/10 dark:bg-primary/10 text-primary dark:text-primary-400 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-2xl animate-pulse">timer</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Sedang Ujian</p>
+                        <h4 className="text-2xl font-black text-primary dark:text-primary-400">{monitoringMetrics.mengerjakan}</h4>
+                      </div>
+                    </div>
+
+                    <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-2xl">task_alt</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Selesai</p>
+                        <h4 className="text-2xl font-black text-sky-600 dark:text-sky-400">{monitoringMetrics.selesai}</h4>
+                      </div>
+                    </div>
+
+                    <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-2xl">gpp_bad</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Terblokir</p>
+                        <h4 className="text-2xl font-black text-rose-600 dark:text-rose-400">{monitoringMetrics.terblokir}</h4>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Filter & Search Bar */}
+                  <div className="bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
+                      {['ALL', 'SEDANG KERJA', 'SELESAI', 'TERBLOKIR'].map(st => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setMonitoringFilterStatus(st)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-h-[38px] ${
+                            monitoringFilterStatus === st
+                              ? 'bg-primary text-white shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          {st === 'ALL' ? 'Semua Status' : st === 'SEDANG KERJA' ? 'Sedang Ujian' : st === 'SELESAI' ? 'Selesai' : 'Terblokir'}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={monitoringFilterKelas}
+                        onChange={(e) => setMonitoringFilterKelas(e.target.value)}
+                        className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs rounded-xl px-3 py-2 outline-none text-slate-700 dark:text-slate-200"
+                      >
+                        <option value="ALL">Semua Kelas</option>
+                        {availableMonitoringClasses.map(k => (
+                          <option key={k} value={k}>{k}</option>
+                        ))}
+                      </select>
+
+                      <div className="relative flex-1 sm:w-56">
+                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
+                        <input
+                          type="text"
+                          value={monitoringSearch}
+                          onChange={(e) => setMonitoringSearch(e.target.value)}
+                          placeholder="Cari siswa..."
+                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-8 pr-3 py-1.5 rounded-xl text-xs outline-none text-slate-700 dark:text-slate-200"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* DESKTOP MONITORING TABLE (hidden md:block) */}
+                  <div className="hidden md:block w-full overflow-hidden bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-800/90 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <th className="py-3 px-4 w-10 text-center">#</th>
+                            <th className="py-3 px-4">Nama Siswa</th>
+                            <th className="py-3 px-4">Kelas</th>
+                            <th className="py-3 px-4 w-52">Progress Pengerjaan</th>
+                            <th className="py-3 px-4 text-center">Pelanggaran</th>
+                            <th className="py-3 px-4 text-center">Status</th>
+                            <th className="py-3 px-4 text-right">Aksi Proctor</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                          {filteredMonitoringLogs.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="p-6">
+                                <EmptyState
+                                  compact={true}
+                                  icon="person_off"
+                                  title="Tidak Ada Peserta Terdata"
+                                  description="Belum ada siswa yang bergabung pada sesi ujian ini."
+                                />
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredMonitoringLogs.map((p, idx) => {
+                              const totalSoal = p.total_soal || 0;
+                              const totalDijawab = p.total_dijawab !== undefined ? p.total_dijawab : (p.jawaban_count || 0);
+                              const progressPercent = totalSoal > 0 ? Math.min(100, Math.round((totalDijawab / totalSoal) * 100)) : (p.status_ujian === 'SELESAI' ? 100 : 0);
+
+                              return (
+                                <tr
+                                  key={p.id_log || idx}
+                                  className={`transition-colors ${p.is_blocked ? 'bg-rose-50/30 dark:bg-rose-950/20' : 'hover:bg-slate-50/80 dark:hover:bg-slate-700/40'}`}
+                                >
+                                  <td className="py-3 px-4 text-center font-mono text-slate-400 text-xs">{idx + 1}</td>
+                                  <td className="py-3 px-4">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                                        p.is_blocked ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300' :
+                                        'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                                      }`}>
+                                        <span className="material-symbols-outlined text-sm">{p.is_blocked ? 'block' : 'person'}</span>
+                                      </div>
+                                      <div>
+                                        <h5 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-white truncate max-w-xs">{p.nama_lengkap}</h5>
+                                        <p className="text-[10px] text-slate-400 font-mono">NISN: {p.nisn || '-'}</p>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                    {p.angkatan} {p.kelas_paralel}
+                                  </td>
+                                  <td className="py-3 px-4">
+                                    <div className="w-full">
+                                      <div className="flex justify-between items-center text-[11px] mb-1 font-semibold">
+                                        <span className="text-slate-500 dark:text-slate-400">{totalDijawab} / {totalSoal} Soal</span>
+                                        <span className={p.is_blocked ? 'text-rose-500 font-bold' : p.status_ujian === 'SELESAI' ? 'text-sky-600 font-bold' : 'text-primary font-bold'}>
+                                          {progressPercent}%
+                                        </span>
+                                      </div>
+                                      <div className="w-full bg-slate-100 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+                                        <div
+                                          className={`h-full rounded-full transition-all duration-500 ${
+                                            p.is_blocked ? 'bg-rose-500' :
+                                            p.status_ujian === 'SELESAI' ? 'bg-sky-500' :
+                                            'bg-primary-400'
+                                          }`}
+                                          style={{ width: `${progressPercent}%` }}
+                                        />
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                                      (p.pelanggaran || 0) >= (selectedMonitoringJadwalObj?.batas_pelanggaran || 3) ? 'bg-rose-100 text-rose-700' :
+                                      (p.pelanggaran || 0) > 0 ? 'bg-amber-100 text-amber-700' :
+                                      'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                    }`}>
+                                      {p.pelanggaran || 0}/{(selectedMonitoringJadwalObj?.batas_pelanggaran || 3)}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <StatusBadge
+                                      status={p.is_blocked ? 'TERBLOKIR' : (p.status_ujian || 'AKTIF')}
+                                      pulse={!p.is_blocked && p.status_ujian !== 'SELESAI'}
+                                    />
+                                    {p.status_ujian === 'SELESAI' && (
+                                      <div className="mt-1 text-[11px] font-black text-primary">
+                                        Nilai: {p.total_nilai ?? p.nilai_auto ?? 0}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 text-right">
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      {p.is_blocked ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleUnblock(p)}
+                                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-primary/10 dark:bg-primary/10 text-primary dark:text-primary-400 hover:bg-primary/15 transition-colors"
+                                          title="Buka Blokir"
+                                        >
+                                          Buka Blokir
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleBlock(p.id_log)}
+                                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
+                                          title="Blokir Peserta"
+                                        >
+                                          Blokir
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleResetSesiUjian(p)}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
+                                        title="Reset Sesi Pengerjaan"
+                                      >
+                                        Reset Sesi
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* MOBILE COMPACT MONITORING CARD-ROWS (md:hidden - 375px) */}
+                  <div className="md:hidden space-y-3">
+                    {filteredMonitoringLogs.length === 0 ? (
+                      <EmptyState
+                        compact={true}
+                        icon="person_off"
+                        title="Tidak Ada Peserta"
+                        description="Belum ada siswa dalam sesi ujian ini."
+                      />
+                    ) : (
+                      filteredMonitoringLogs.map((p, idx) => {
+                        const totalSoal = p.total_soal || 0;
+                        const totalDijawab = p.total_dijawab !== undefined ? p.total_dijawab : (p.jawaban_count || 0);
+                        const progressPercent = totalSoal > 0 ? Math.min(100, Math.round((totalDijawab / totalSoal) * 100)) : (p.status_ujian === 'SELESAI' ? 100 : 0);
+
+                        return (
+                          <div
+                            key={p.id_log || idx}
+                            className={`rounded-2xl p-4 border shadow-sm space-y-3 ${
+                              p.is_blocked
+                                ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50'
+                                : 'bg-white dark:bg-slate-800 border-slate-200/80 dark:border-slate-700/80'
+                            }`}
+                          >
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="min-w-0 flex-1">
+                                <h5 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-white truncate">{p.nama_lengkap}</h5>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  {p.angkatan} {p.kelas_paralel} • Pelanggaran: <strong className={p.pelanggaran >= (selectedMonitoringJadwalObj?.batas_pelanggaran || 3) ? 'text-rose-600' : 'text-slate-700 dark:text-slate-300'}>{p.pelanggaran || 0}/{(selectedMonitoringJadwalObj?.batas_pelanggaran || 3)}</strong>
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <StatusBadge
+                                  status={p.is_blocked ? 'TERBLOKIR' : (p.status_ujian || 'AKTIF')}
+                                  size="xs"
+                                  pulse={!p.is_blocked && p.status_ujian !== 'SELESAI'}
+                                />
+                                {p.status_ujian === 'SELESAI' && (
+                                  <span className="text-[11px] font-black text-primary">
+                                    Nilai: {p.total_nilai ?? p.nilai_auto ?? 0}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Progress Bar */}
+                            <div className="w-full">
+                              <div className="flex justify-between items-center text-[11px] mb-1 font-semibold">
+                                <span className="text-slate-500 dark:text-slate-400">{totalDijawab} / {totalSoal} Soal</span>
+                                <span className="font-bold text-primary dark:text-primary-400">{progressPercent}%</span>
+                              </div>
+                              <div className="w-full bg-slate-100 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    p.is_blocked ? 'bg-rose-500' : p.status_ujian === 'SELESAI' ? 'bg-sky-500' : 'bg-primary-400'
+                                  }`}
+                                  style={{ width: `${progressPercent}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+                              {p.is_blocked ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUnblock(p)}
+                                  className="px-3 py-1.5 bg-primary/10 dark:bg-primary/10 text-primary dark:text-primary-400 rounded-xl text-xs font-bold"
+                                >
+                                  Buka Blokir
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBlock(p.id_log)}
+                                  className="px-3 py-1.5 bg-rose-50 text-rose-600 rounded-xl text-xs font-bold"
+                                >
+                                  Blokir
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleResetSesiUjian(p)}
+                                className="px-3 py-1.5 bg-amber-50 text-amber-600 rounded-xl text-xs font-bold"
+                              >
+                                Reset Sesi
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </>
               )}
@@ -5168,6 +5772,8 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           </div>
         </div>
       )}
+
+      {renderConfirmDialog()}
     </div>
   );
 };
