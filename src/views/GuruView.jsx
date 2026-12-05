@@ -22,6 +22,7 @@ import {
 } from '../components/UI.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
 import { normalizeTipeSoal } from '../utils/nexaBundle.js';
+import { syncScheduleTime } from '../utils/scheduleTime.js';
 
 const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIsDarkMode }) => {
   const api = (action, p = {}) => {
@@ -5696,7 +5697,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   <input
                     type="time"
                     value={jadwalForm.waktu_mulai_time}
-                    onChange={(e) => setJadwalForm(prev => ({ ...prev, waktu_mulai_time: e.target.value }))}
+                    onChange={(e) => setJadwalForm(prev => ({
+                      ...prev,
+                      ...syncScheduleTime({
+                        field: 'waktu_mulai_time',
+                        value: e.target.value,
+                        waktu_mulai_time: prev.waktu_mulai_time,
+                        waktu_selesai_time: prev.waktu_selesai_time,
+                        durasi_menit: prev.durasi_menit
+                      })
+                    }))}
                     required
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
                   />
@@ -5706,7 +5716,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   <input
                     type="time"
                     value={jadwalForm.waktu_selesai_time}
-                    onChange={(e) => setJadwalForm(prev => ({ ...prev, waktu_selesai_time: e.target.value }))}
+                    onChange={(e) => setJadwalForm(prev => ({
+                      ...prev,
+                      ...syncScheduleTime({
+                        field: 'waktu_selesai_time',
+                        value: e.target.value,
+                        waktu_mulai_time: prev.waktu_mulai_time,
+                        waktu_selesai_time: prev.waktu_selesai_time,
+                        durasi_menit: prev.durasi_menit
+                      })
+                    }))}
                     required
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
                   />
@@ -5721,7 +5740,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     min="5"
                     max="600"
                     value={jadwalForm.durasi_menit}
-                    onChange={(e) => setJadwalForm(prev => ({ ...prev, durasi_menit: e.target.value }))}
+                    onChange={(e) => setJadwalForm(prev => ({
+                      ...prev,
+                      ...syncScheduleTime({
+                        field: 'durasi_menit',
+                        value: e.target.value,
+                        waktu_mulai_time: prev.waktu_mulai_time,
+                        waktu_selesai_time: prev.waktu_selesai_time,
+                        durasi_menit: prev.durasi_menit
+                      })
+                    }))}
                     required
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
                   />

@@ -22,6 +22,7 @@ import KartuUjianPrint from '../components/KartuUjianPrint.jsx';
 import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
+import { syncScheduleTime } from '../utils/scheduleTime.js';
 
 const isUniversalAlloc = (alloc) => {
   if (!alloc) return true;
@@ -2207,15 +2208,40 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
   const [autoUsername, setAutoUsername] = useState('');
   const [jadwalTargetKelas, setJadwalTargetKelas] = useState('');
   const [jadwalGuruId, setJadwalGuruId] = useState('');
+  const [jadwalWaktuMulai, setJadwalWaktuMulai] = useState('');
+  const [jadwalWaktuSelesai, setJadwalWaktuSelesai] = useState('');
+  const [jadwalDurasiMenit, setJadwalDurasiMenit] = useState(90);
   const [mapelAlokasiKelas, setMapelAlokasiKelas] = useState([]);
   const [isMapelSemuaKelas, setIsMapelSemuaKelas] = useState(true);
+
+  const handleAdminJadwalTimeChange = (field, value) => {
+    const synced = syncScheduleTime({
+      field,
+      value,
+      waktu_mulai_time: jadwalWaktuMulai,
+      waktu_selesai_time: jadwalWaktuSelesai,
+      durasi_menit: jadwalDurasiMenit
+    });
+    setJadwalWaktuMulai(synced.waktu_mulai_time);
+    setJadwalWaktuSelesai(synced.waktu_selesai_time);
+    setJadwalDurasiMenit(synced.durasi_menit);
+  };
 
   useEffect(() => {
     if (formModal.isOpen && formModal.data) {
       setAutoUsername(formModal.data.username || '');
       if (formModal.type === 'jadwal') {
+        const formatTimeFromIso = (iso) => {
+          if (!iso) return '';
+          const d = new Date(iso);
+          if (isNaN(d.getTime())) return '';
+          return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        };
         setJadwalTargetKelas(formModal.data.target_kelas || '');
         setJadwalGuruId(formModal.data.id_guru || '');
+        setJadwalWaktuMulai(formatTimeFromIso(formModal.data.waktu_mulai));
+        setJadwalWaktuSelesai(formatTimeFromIso(formModal.data.waktu_selesai));
+        setJadwalDurasiMenit(formModal.data.durasi_menit || 90);
       }
       if (formModal.type === 'mapel') {
         const rawAlloc = formModal.data.alokasi_kelas;
@@ -2237,6 +2263,9 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       if (formModal.type === 'jadwal') {
         setJadwalTargetKelas('');
         setJadwalGuruId('');
+        setJadwalWaktuMulai('');
+        setJadwalWaktuSelesai('');
+        setJadwalDurasiMenit(90);
       }
       if (formModal.type === 'mapel') {
         setIsMapelSemuaKelas(true);
@@ -2933,16 +2962,16 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Jam Mulai</label>
-                    <input type="time" name="waktu_mulai_time" defaultValue={data?.waktu_mulai ? (() => { const d = new Date(data.waktu_mulai); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
+                    <input type="time" name="waktu_mulai_time" value={jadwalWaktuMulai} onChange={(e) => handleAdminJadwalTimeChange('waktu_mulai_time', e.target.value)} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Jam Selesai</label>
-                    <input type="time" name="waktu_selesai_time" defaultValue={data?.waktu_selesai ? (() => { const d = new Date(data.waktu_selesai); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
+                    <input type="time" name="waktu_selesai_time" value={jadwalWaktuSelesai} onChange={(e) => handleAdminJadwalTimeChange('waktu_selesai_time', e.target.value)} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Durasi Ujian (Menit)</label>
-                  <input type="number" name="durasi_menit" min="5" max="600" defaultValue={data?.durasi_menit || 90} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
+                  <input type="number" name="durasi_menit" min="5" max="600" value={jadwalDurasiMenit} onChange={(e) => handleAdminJadwalTimeChange('durasi_menit', e.target.value)} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Interval Pergantian Token (Menit)</label>
