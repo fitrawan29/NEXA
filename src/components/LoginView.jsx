@@ -409,7 +409,7 @@ const LoginView = ({
         setRoleSplash({ role: nextRole, id: splashId });
         splashTimerRef.current = setTimeout(() => {
           setRoleSplash((curr) => (curr && curr.id === splashId ? null : curr));
-        }, 560);
+        }, 1350);
       }
     },
     [loginRole, setLoginRole, setLoginError]

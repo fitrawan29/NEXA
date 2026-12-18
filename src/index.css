@@ -380,27 +380,27 @@
 
 @keyframes roleSplashBackdrop {
   0% { opacity: 0; }
-  18% { opacity: 1; }
-  78% { opacity: 1; }
+  14% { opacity: 1; }
+  82% { opacity: 1; }
   100% { opacity: 0; }
 }
 
 @keyframes roleSplashCard {
   0% {
     opacity: 0;
-    transform: scale(0.86) translateY(10px);
+    transform: scale(0.88) translateY(10px);
   }
-  24% {
+  16% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-  78% {
+  82% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
   100% {
     opacity: 0;
-    transform: scale(1.04) translateY(-6px);
+    transform: scale(1.03) translateY(-6px);
   }
 }
 
@@ -409,9 +409,13 @@
     opacity: 0.7;
     transform: scale(0.75);
   }
+  70% {
+    opacity: 0.15;
+    transform: scale(1.38);
+  }
   100% {
     opacity: 0;
-    transform: scale(1.45);
+    transform: scale(1.5);
   }
 }
 
@@ -449,21 +453,21 @@
 }
 
 .role-splash-backdrop {
-  animation: roleSplashBackdrop 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: roleSplashBackdrop 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .role-splash-card {
-  animation: roleSplashCard 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: roleSplashCard 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .role-splash-ring {
-  animation: roleSplashRing 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: roleSplashRing 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .role-splash-stroke {
   stroke-dasharray: 120;
   stroke-dashoffset: 120;
-  animation: roleSplashStroke 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
+  animation: roleSplashStroke 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
