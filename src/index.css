@@ -514,6 +514,99 @@
   animation: roleSplashStroke 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
 }
 
+/* ==========================================================================
+   Pre-Login App Splash Screen (GPU-Composited Academic Orbital Reveal)
+   ========================================================================== */
+@keyframes appSplashRingDraw {
+  from { stroke-dashoffset: 340; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes appSplashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes appSplashNodeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes appSplashTextIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes appSplashProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes appSplashExit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.025);
+  }
+}
+
+.app-splash-ring-draw {
+  stroke-dasharray: 340;
+  stroke-dashoffset: 340;
+  animation: appSplashRingDraw 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+}
+
+.app-splash-logo {
+  animation: appSplashLogoIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-splash-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: appSplashNodeIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.app-splash-text {
+  opacity: 0;
+  animation: appSplashTextIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+.app-splash-progress {
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: appSplashProgress 1.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+.app-splash-exit {
+  animation: appSplashExit 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-vector-flow,
   .login-float-slow,
@@ -525,6 +618,12 @@
   .role-splash-card,
   .role-splash-ring,
   .role-splash-stroke,
+  .app-splash-ring-draw,
+  .app-splash-logo,
+  .app-splash-node,
+  .app-splash-text,
+  .app-splash-progress,
+  .app-splash-exit,
   .animate-role-grid,
   .animate-role-in {
     animation: none !important;

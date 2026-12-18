@@ -6,6 +6,7 @@ const SiswaView = React.lazy(() => import('./views/SiswaView'));
 const SuperAdminView = React.lazy(() => import('./views/SuperAdminView'));
 import Modal from './components/Modal';
 import LoginView from './components/LoginView';
+import AppSplash from './components/AppSplash';
 import ErrorBoundary from './components/ErrorBoundary';
 import { syncThemeColor } from './utils/themeColor';
 
@@ -53,6 +54,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
       }, [user]);
 
       const [isRegistering, setIsRegistering] = useState(false);
+      const [showLoginSplash, setShowLoginSplash] = useState(() => !user);
       const [loading, setLoading] = useState(false);
 
       const [npsn, setNpsn] = useState(() => {
@@ -497,7 +499,14 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
           };
 
           return (
-            <LoginView
+            <React.Fragment>
+              {showLoginSplash && (
+                <AppSplash
+                  isDarkMode={isDarkMode}
+                  onFinish={() => setShowLoginSplash(false)}
+                />
+              )}
+              <LoginView
               isRegistering={isRegistering}
               setIsRegistering={setIsRegistering}
               loading={loading}
@@ -541,6 +550,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
               handleLupaPassword={handleLupaPassword}
               handleSyaratKetentuan={handleSyaratKetentuan}
             />
+            </React.Fragment>
           );
 
         }
