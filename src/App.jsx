@@ -9,8 +9,10 @@ import LoginView from './components/LoginView';
 import ErrorBoundary from './components/ErrorBoundary';
 import { syncThemeColor } from './utils/themeColor';
 
-const SEKOLAH_CACHE_KEY = 'nexa_sekolah_cache_v1';
-const SEKOLAH_CACHE_TTL_MS = 10 * 60 * 1000;
+const SEKOLAH_CACHE_KEY = 'nexa_sekolah_cache_v2';
+const SEKOLAH_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const SCHOOL_LOGO_CACHE_PREFIX = 'nexa_school_logo_v1_';
+const SCHOOL_LOGO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const LAST_NPSN_KEY = 'nexa_last_npsn';
 
     const App = () => {
@@ -63,6 +65,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
       });
       const [daftarSekolah, setDaftarSekolah] = useState([]);
       const [loadingSekolah, setLoadingSekolah] = useState(false);
+      const [selectedSchoolLogo, setSelectedSchoolLogo] = useState('');
       const [username, setUsername] = useState('');
       const [password, setPassword] = useState('');
       const [showPassword, setShowPassword] = useState(false);
@@ -140,7 +143,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
 
           setLoadingSekolah(true);
           try {
-            const res = await fetchAPI('get_sekolah');
+            const res = await fetchAPI('get_sekolah', { compact: true });
             if (res && res.status === 'success' && Array.isArray(res.data)) {
               applySekolahList(res.data);
               try {
@@ -171,6 +174,57 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
           }
         } catch (_) {}
       }, [npsn]);
+
+      // Lazy-load logo only for the active school on the login screen with 24h localStorage cache
+      useEffect(() => {
+        if (user) return;
+        const targetNpsn = cleanNpsn(npsn) || (daftarSekolah.length === 1 ? cleanNpsn(daftarSekolah[0]?.npsn) : '');
+        if (!targetNpsn) {
+          setSelectedSchoolLogo('');
+          return;
+        }
+        const matched = daftarSekolah.find((s) => cleanNpsn(s.npsn) === targetNpsn);
+        if (matched && typeof matched.logo_sekolah === 'string' && matched.logo_sekolah.trim()) {
+          setSelectedSchoolLogo(matched.logo_sekolah.trim());
+          return;
+        }
+
+        const cacheKey = SCHOOL_LOGO_CACHE_PREFIX + targetNpsn;
+        try {
+          if (typeof localStorage !== 'undefined') {
+            const raw = localStorage.getItem(cacheKey);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed && Date.now() - Number(parsed.ts || 0) < SCHOOL_LOGO_CACHE_TTL_MS) {
+                setSelectedSchoolLogo(typeof parsed.logo === 'string' ? parsed.logo : '');
+                return;
+              }
+            }
+          }
+        } catch (_) {}
+
+        let cancelled = false;
+        fetchAPI('get_logo_sekolah', { npsn: targetNpsn })
+          .then((res) => {
+            if (cancelled) return;
+            const logo = res && res.status === 'success' && typeof res.logo_sekolah === 'string'
+              ? res.logo_sekolah.trim()
+              : '';
+            setSelectedSchoolLogo(logo);
+            try {
+              if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), logo }));
+              }
+            } catch (_) {}
+          })
+          .catch(() => {
+            if (!cancelled) setSelectedSchoolLogo('');
+          });
+
+        return () => {
+          cancelled = true;
+        };
+      }, [user, npsn, daftarSekolah]);
 
       useEffect(() => {
         if (!user && usernameInputRef.current) {
@@ -316,6 +370,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
 
       const handleLogin = async (e) => {
         e.preventDefault();
+        if (loading || loginSuccess) return;
         setLoading(true);
         setLoginError('');
         const targetNpsn = loginRole === 'super_admin' ? '' : cleanNpsn(npsn);
@@ -380,6 +435,15 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
                   );
                 }
               } catch (_) {}
+              try {
+                if (typeof localStorage !== 'undefined') {
+                  localStorage.setItem(
+                    SCHOOL_LOGO_CACHE_PREFIX + targetNpsn,
+                    JSON.stringify({ ts: Date.now(), logo: fields.logo_sekolah || '' })
+                  );
+                }
+              } catch (_) {}
+              setSelectedSchoolLogo(fields.logo_sekolah || '');
               return updatedList;
             });
           }
@@ -442,6 +506,7 @@ const LAST_NPSN_KEY = 'nexa_last_npsn';
               cleanNpsn={cleanNpsn}
               daftarSekolah={daftarSekolah}
               loadingSekolah={loadingSekolah}
+              selectedSchoolLogo={selectedSchoolLogo}
               username={username}
               setUsername={setUsername}
               password={password}

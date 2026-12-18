@@ -868,7 +868,7 @@ export { supabaseClient };
                 .select('*')
                 .eq('username', payload.username)
                 .eq('password', payload.password)
-                .single());
+                .maybeSingle());
               if (error || !data) return { status: 'error', message: 'Username atau password Super Admin salah.' };
               data.role = 'super_admin';
               return { status: 'success', data };
@@ -934,7 +934,7 @@ export { supabaseClient };
               .eq('username', payload.username)
               .eq('password', payload.password)
               .eq('npsn', payload.npsn)
-              .single());
+              .maybeSingle());
             if (error || !data) return { status: 'error', message: 'Username, password, atau NPSN salah.' };
             
             // Periksa proteksi multi-login khusus Siswa
@@ -1030,7 +1030,8 @@ export { supabaseClient };
             return { status: 'success', message: 'Password Super Admin berhasil diperbarui.' };
           }
           case 'get_sekolah': {
-            ({ data, error } = await supabaseClient.from('sekolah').select('*').order('created_at', { ascending: false }));
+            const cols = payload?.compact ? 'npsn, nama_sekolah, status' : '*';
+            ({ data, error } = await supabaseClient.from('sekolah').select(cols).order('created_at', { ascending: false }));
             if (error) return { status: 'error', message: error.message };
             return { status: 'success', data };
           }

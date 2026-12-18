@@ -337,6 +337,157 @@
 }
 
 /* ==========================================================================
+   Login Redesign: GPU-Composited Vector, Micro-Interaction & Role Splash
+   ========================================================================== */
+@keyframes loginVectorFlow {
+  0% { stroke-dashoffset: 36; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes loginFloatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes loginOrbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes loginEnterUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes loginErrorShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes loginCheckDraw {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes roleSplashBackdrop {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes roleSplashCard {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(10px);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04) translateY(-6px);
+  }
+}
+
+@keyframes roleSplashRing {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes roleSplashStroke {
+  from { stroke-dashoffset: 120; }
+  to { stroke-dashoffset: 0; }
+}
+
+.login-vector-flow {
+  stroke-dasharray: 6 6;
+  animation: loginVectorFlow 2.6s linear infinite;
+}
+
+.login-float-slow {
+  animation: loginFloatSlow 4.5s ease-in-out infinite;
+}
+
+.login-orbit-spin {
+  transform-origin: center;
+  animation: loginOrbitSpin 28s linear infinite;
+}
+
+.login-enter-up {
+  animation: loginEnterUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.login-error-shake {
+  animation: loginErrorShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.login-check-draw {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: loginCheckDraw 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.role-splash-backdrop {
+  animation: roleSplashBackdrop 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.role-splash-card {
+  animation: roleSplashCard 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.role-splash-ring {
+  animation: roleSplashRing 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.role-splash-stroke {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: roleSplashStroke 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-vector-flow,
+  .login-float-slow,
+  .login-orbit-spin,
+  .login-enter-up,
+  .login-error-shake,
+  .login-check-draw,
+  .role-splash-backdrop,
+  .role-splash-card,
+  .role-splash-ring,
+  .role-splash-stroke,
+  .animate-role-grid,
+  .animate-role-in {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+
+/* ==========================================================================
    Offline AI Assistant: Visual Cueing Highlight Pulse
    ========================================================================== */
 @keyframes assistantPulseRing {
