@@ -172,6 +172,24 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
 
   const fontClasses = getFontClasses();
 
+  // Reading Theme (Default / Sepia) & Mobile Collapsible Stimulus State
+  const [readingTheme, setReadingTheme] = useState(() => {
+    try {
+      return localStorage.getItem('nexa_exam_reading_theme') || 'default';
+    } catch {
+      return 'default';
+    }
+  });
+  const toggleSepiaTheme = () => {
+    setReadingTheme(prev => {
+      const next = prev === 'sepia' ? 'default' : 'sepia';
+      try { localStorage.setItem('nexa_exam_reading_theme', next); } catch (e) {}
+      return next;
+    });
+  };
+  const [isStimulusExpanded, setIsStimulusExpanded] = useState(true);
+  const [autoSubmitNotice, setAutoSubmitNotice] = useState(null);
+
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const examContainerRef = useRef(null);
   const windowBlurTimerRef = useRef(null);
@@ -199,6 +217,7 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
       localStorage.removeItem(`nexa_ans_${idLog}`);
       localStorage.removeItem(`nexa_ragu_${idLog}`);
       localStorage.removeItem(`nexa_fs_tolerance_${idLog}`);
+      localStorage.removeItem(`nexa_soal_cache_${idLog}`);
       if (jadwal?.id_jadwal) {
         localStorage.removeItem(`jawaban_${jadwal.id_jadwal}`);
         localStorage.removeItem(`nexa_ans_${jadwal.id_jadwal}`);
@@ -470,7 +489,32 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
   const fetchSoal = async () => {
     setIsLoading(true);
     setFetchError(null);
+    const cacheKey = idLog ? `nexa_soal_cache_${idLog}` : null;
     try {
+      // Zero-Egress Local Question Packet Cache: reuse cached packet on refresh within same idLog
+      if (cacheKey && typeof localStorage !== 'undefined') {
+        const cachedRaw = localStorage.getItem(cacheKey);
+        if (cachedRaw) {
+          const cached = safeJSONParse(cachedRaw, null);
+          if (cached && Array.isArray(cached.soal) && cached.soal.length > 0 && String(cached.id_jadwal) === String(jadwal?.id_jadwal)) {
+            setSoal(cached.soal);
+            if (cached.narasiMap) setNarasiMap(cached.narasiMap);
+            setIsLoading(false);
+            // Still verify lightweight log status (strikes & server clock)
+            api('get_status_log_ujian', { id_log: idLog, session_token: user?.session_token }).then((statusRes) => {
+              if (statusRes?.status === 'success' && statusRes.data) {
+                syncServerOffset(statusRes.data.serverNow, true);
+                const strikes = statusRes.data.pelanggaran || 0;
+                const blocked = Boolean(statusRes.data.is_blocked || (maxStrikes ? strikes >= maxStrikes : strikes >= 3));
+                setViolationCount(strikes);
+                if (blocked) triggerStrike3Kick();
+              }
+            }).catch(() => {});
+            return;
+          }
+        }
+      }
+
       const activeNpsn = user?.npsn || jadwal?.npsn;
       const res = await api('get_soal_ujian', { id_jadwal: jadwal.id_jadwal, id_log: idLog, npsn: activeNpsn });
       if (res.status === 'success') {
@@ -506,6 +550,18 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
 
         setSoal(parsedSoal);
         if (res.narasiMap) setNarasiMap(res.narasiMap);
+
+        // Save processed packet locally so page reloads cost 0 Egress
+        if (cacheKey && parsedSoal.length > 0 && typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify({
+              id_jadwal: jadwal.id_jadwal,
+              soal: parsedSoal,
+              narasiMap: res.narasiMap || {},
+              cachedAt: Date.now()
+            }));
+          } catch (e) {}
+        }
 
         // SOP 2: Konfirmasi naskah soal selesai dimuat -> lepaskan slot gerbang masuk bagi siswa berikutnya
         api('konfirmasi_masuk_ujian', { id_log: idLog, id_jadwal: jadwal.id_jadwal }).catch(() => {});
@@ -852,6 +908,16 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
     setIsSubmitting(true);
     setIsLoading(true);
 
+    // Anti-200 Peak Connections: stagger simultaneous auto-submissions across a 0-12s window
+    if (isAuto) {
+      const jitterMs = Math.floor(Math.random() * 12000);
+      if (jitterMs > 1000) {
+        setAutoSubmitNotice(`Waktu habis — menyinkronkan jawaban dalam antrean (${Math.ceil(jitterMs / 1000)} dtk)...`);
+        await new Promise(resolve => setTimeout(resolve, jitterMs));
+        setAutoSubmitNotice(null);
+      }
+    }
+
     const formattedJawaban = Object.keys(jawabanSiswa).map(key => ({
       id_soal: key,
       jawaban: jawabanSiswa[key]
@@ -872,6 +938,7 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
       try {
         localStorage.removeItem(`nexa_ans_${idLog}`);
         localStorage.removeItem(`nexa_ragu_${idLog}`);
+        localStorage.removeItem(`nexa_soal_cache_${idLog}`);
         sessionStorage.removeItem('nexa_active_exam');
       } catch (e) {}
       showMessage('Ujian Selesai', `Terima kasih! Skor pilihan ganda/objektif Anda: ${res.nilai_auto}. Soal uraian dinilai terpisah oleh guru.`, 'success');
@@ -1213,13 +1280,36 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
     </div>
   );
 
+  // Keyboard navigation shortcuts (ArrowLeft, ArrowRight, R for ragu-ragu) outside text inputs
+  useEffect(() => {
+    const handleExamNavKeys = (e) => {
+      if (confirmModal.isOpen || isBlocked || isSubmitting || soal.length === 0) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'ArrowRight' && currentIndex < soal.length - 1) {
+        e.preventDefault();
+        setCurrentIndex(prev => Math.min(soal.length - 1, prev + 1));
+      } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
+        e.preventDefault();
+        setCurrentIndex(prev => Math.max(0, prev - 1));
+      } else if ((e.key === 'r' || e.key === 'R') && soal[currentIndex]?.id_soal) {
+        e.preventDefault();
+        toggleRaguRagu(soal[currentIndex].id_soal);
+      }
+    };
+    window.addEventListener('keydown', handleExamNavKeys);
+    return () => window.removeEventListener('keydown', handleExamNavKeys);
+  }, [currentIndex, soal, confirmModal.isOpen, isBlocked, isSubmitting]);
+
   const currentNarasi = currentS?.id_narasi ? narasiMap[currentS.id_narasi] : null;
   const narasiContent = currentNarasi?.pertanyaan || currentNarasi?.konten || '';
   const narasiTitle = currentNarasi?.judul || 'Narasi Soal / Stimulus Bacaan';
 
   return (
     <div 
-      className="text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 h-[100dvh] flex flex-col overflow-hidden select-none transition-colors duration-300" 
+      className={`text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 h-[100dvh] flex flex-col overflow-hidden select-none transition-colors duration-300 ${!isDarkMode && readingTheme === 'sepia' ? 'exam-theme-sepia' : ''}`} 
       ref={examContainerRef} 
       onClick={enforceFullscreen}
     >
@@ -1394,6 +1484,32 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
             </button>
           </div>
 
+          {/* Calm local autosave indicator */}
+          <span
+            className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-semibold"
+            title="Jawaban disimpan otomatis di perangkat Anda secara lokal"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Tersimpan lokal</span>
+          </span>
+
+          {/* Sepia Reading Mode Toggle (active in light mode) */}
+          {!isDarkMode && (
+            <button
+              type="button"
+              onClick={toggleSepiaTheme}
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors min-w-[44px] min-h-[44px] ${
+                readingTheme === 'sepia'
+                  ? 'border-amber-400 bg-amber-100/90 text-amber-900'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+              title={readingTheme === 'sepia' ? 'Matikan Mode Baca Sepia' : 'Aktifkan Mode Baca Sepia (Nyaman Mata)'}
+              aria-pressed={readingTheme === 'sepia'}
+            >
+              <span className="material-symbols-outlined text-[18px]">menu_book</span>
+            </button>
+          )}
+
           {setIsDarkMode && (
             <button
               type="button"
@@ -1453,11 +1569,17 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
         {/* Main Exam Canvas */}
         <main className="flex-1 lg:mr-80 flex flex-col bg-slate-50 dark:bg-slate-900 relative overflow-y-auto pb-28 pt-4 transition-colors duration-300">
           <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-4">
+            {autoSubmitNotice && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
+                <span>{autoSubmitNotice}</span>
+              </div>
+            )}
             {currentS ? (
               <div className={currentNarasi ? 'flex flex-col lg:flex-row gap-6 items-start' : 'max-w-4xl mx-auto w-full'}>
                 {/* Stimulus / Narasi Soal Panel (Desktop Side-by-Side vs Mobile Collapsible) */}
                 {currentNarasi && (
-                  <div className="w-full lg:w-1/2 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 p-5 sm:p-6 shadow-sm flex flex-col">
+                  <div className="exam-surface-card w-full lg:w-1/2 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 p-5 sm:p-6 shadow-sm flex flex-col">
                     <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-700/60">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -1468,16 +1590,26 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
                           <span className="text-[11px] text-slate-400">Stimulus Teks Literasi</span>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsStimulusExpanded(prev => !prev)}
+                        className="lg:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 min-h-[36px]"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">
+                          {isStimulusExpanded ? 'expand_less' : 'expand_more'}
+                        </span>
+                        <span>{isStimulusExpanded ? 'Sembunyikan' : 'Baca Teks'}</span>
+                      </button>
                     </div>
 
-                    <div id="narasi-soal" className={`max-h-[40vh] lg:max-h-[calc(100vh-250px)] overflow-y-auto custom-scrollbar pr-2 text-slate-700 dark:text-slate-200 leading-relaxed ${fontClasses.stimulus} select-none [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-3`}>
+                    <div id="narasi-soal" className={`${isStimulusExpanded ? 'block' : 'hidden lg:block'} max-h-[40vh] lg:max-h-[calc(100vh-250px)] overflow-y-auto custom-scrollbar pr-2 text-slate-700 dark:text-slate-200 leading-relaxed max-w-[70ch] ${fontClasses.stimulus} select-none [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl [&_img]:my-3`}>
                       <div dangerouslySetInnerHTML={{ __html: narasiContent }} />
                     </div>
                   </div>
                 )}
 
                 {/* Question Prompt and Options Card */}
-                <div className={`w-full ${currentNarasi ? 'lg:w-1/2' : ''} bg-white dark:bg-slate-800 rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-slate-700/80 shadow-sm animate-fade-in-up`}>
+                <div className={`exam-surface-card w-full ${currentNarasi ? 'lg:w-1/2' : ''} bg-white dark:bg-slate-800 rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-slate-700/80 shadow-sm animate-fade-in-up`}>
                   <div className="flex justify-between items-center pb-4 mb-5 border-b border-slate-100 dark:border-slate-700/60">
                     <div className="flex items-center gap-3">
                       <div className="bg-emerald-600 text-white w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg shadow-sm">
@@ -1717,11 +1849,40 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
           </div>
 
           {unansweredCount > 0 || flaggedCount > 0 ? (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200">
-              <span className="material-symbols-outlined text-amber-500 text-[18px] shrink-0 mt-0.5">warning</span>
-              <span className="leading-relaxed">
-                Masih ada <strong>{unansweredCount} soal belum dijawab</strong> dan <strong>{flaggedCount} soal ragu-ragu</strong>. Waktu ujian Anda masih tersisa.
-              </span>
+            <div className="space-y-2.5">
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200">
+                <span className="material-symbols-outlined text-amber-500 text-[18px] shrink-0 mt-0.5">warning</span>
+                <span className="leading-relaxed">
+                  Masih ada <strong>{unansweredCount} soal belum dijawab</strong> dan <strong>{flaggedCount} soal ragu-ragu</strong>. Klik nomor di bawah untuk melompat langsung:
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scrollbar p-1">
+                {soal.map((sItem, sIdx) => {
+                  const isFlagged = Boolean(raguRagu[sItem.id_soal]);
+                  const ansVal = jawabanSiswa[sItem.id_soal];
+                  const isUnanswered = ansVal === undefined || ansVal === null || ansVal === '' || (Array.isArray(ansVal) && ansVal.length === 0) || (typeof ansVal === 'object' && !Array.isArray(ansVal) && Object.keys(ansVal).length === 0);
+                  if (!isFlagged && !isUnanswered) return null;
+                  return (
+                    <button
+                      key={sItem.id_soal || sIdx}
+                      type="button"
+                      onClick={() => {
+                        setCurrentIndex(sIdx);
+                        setConfirmModal({ isOpen: false });
+                        setIsHonestyPledged(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors min-h-[32px] ${
+                        isFlagged
+                          ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-200'
+                          : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
+                      }`}
+                      title={isFlagged ? `Soal #${sIdx + 1} (Ragu-ragu)` : `Soal #${sIdx + 1} (Belum dijawab)`}
+                    >
+                      #{sIdx + 1}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-200">

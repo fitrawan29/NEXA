@@ -40,13 +40,14 @@ export const compressImageFile = (file, maxWidth = 200, maxHeight = 200, quality
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
-        const isPng = file.type === 'image/png';
-        if (!isPng) {
+        const supportsWebp = canvas.toDataURL('image/webp').startsWith('data:image/webp');
+        const targetMime = supportsWebp ? 'image/webp' : 'image/jpeg';
+        if (targetMime === 'image/jpeg') {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, width, height);
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', quality));
+        resolve(canvas.toDataURL(targetMime, quality));
       };
       img.src = e.target.result;
     };

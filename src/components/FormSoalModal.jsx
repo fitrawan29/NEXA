@@ -38,6 +38,7 @@ import { fetchAPI } from '../api.js';
       const [bobot, setBobot] = useState(data ? data.bobot : (savedDraft.bobot || 1));
       const [uploadingDrive, setUploadingDrive] = useState(false);
       const [driveStatus, setDriveStatus] = useState(null);
+      const [previewMode, setPreviewMode] = useState('edit'); // 'edit' | 'desktop' | 'mobile'
 
       const isMountedRef = useRef(true);
       const uploadControllerRef = useRef(null);
@@ -296,10 +297,75 @@ import { fetchAPI } from '../api.js';
       return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4">
           <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-3xl max-h-[95vh] flex flex-col shadow-2xl">
-            <div className="p-6 border-b dark:border-slate-700 flex justify-between items-center">
-              <h2 className="text-2xl font-bold">{data ? 'Edit Soal' : 'Tambah Soal'}</h2>
-              <button onClick={onClose} className="text-slate-500 hover:text-slate-800"><span className="material-symbols-outlined">close</span></button>
+            <div className="p-5 sm:p-6 border-b dark:border-slate-700 flex flex-wrap justify-between items-center gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold">{data ? 'Edit Soal' : 'Tambah Soal'}</h2>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-700">
+                  {[
+                    { id: 'edit', label: 'Editor', icon: 'edit' },
+                    { id: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
+                    { id: 'mobile', label: 'HP 360px', icon: 'smartphone' }
+                  ].map(mode => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setPreviewMode(mode.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${
+                        previewMode === mode.id
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]">{mode.icon}</span>
+                      <span className="hidden sm:inline">{mode.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <button onClick={onClose} className="text-slate-500 hover:text-slate-800 p-1"><span className="material-symbols-outlined">close</span></button>
+              </div>
             </div>
+            {previewMode !== 'edit' ? (
+              <div className="p-6 overflow-y-auto flex-1 bg-slate-100/80 dark:bg-slate-900/70 flex justify-center">
+                <div className={`${previewMode === 'mobile' ? 'w-[360px] max-w-full' : 'w-full max-w-2xl'} bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 p-5 shadow-sm space-y-4 h-fit`}>
+                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700 pb-3">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Pratinjau Siswa • {tipe}</span>
+                    <span className="text-xs font-bold text-slate-400">{bobot || 1} Poin</span>
+                  </div>
+                  {gambar && (
+                    <img src={gambar} alt="Lampiran soal" className="max-h-64 rounded-xl border border-slate-200 dark:border-slate-700 object-contain mx-auto" />
+                  )}
+                  <div
+                    className="prose prose-sm dark:prose-invert max-w-none leading-relaxed text-slate-800 dark:text-slate-100"
+                    dangerouslySetInnerHTML={{ __html: pertanyaan || '<p class="text-slate-400 italic">Belum ada teks pertanyaan...</p>' }}
+                  />
+                  {(tipe === 'PG' || tipe === 'PGK') && (
+                    <div className="space-y-2 pt-2">
+                      {opsiPG.filter(Boolean).map((op, i) => (
+                        <div key={i} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-start gap-2.5 text-sm">
+                          <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {String.fromCharCode(65 + i)}
+                          </span>
+                          <span className="leading-snug">{op}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {tipe === 'BS' && (
+                    <div className="grid grid-cols-2 gap-2 pt-2">
+                      {['Benar', 'Salah'].map(v => (
+                        <div key={v} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center text-sm font-semibold">{v}</div>
+                      ))}
+                    </div>
+                  )}
+                  {tipe === 'ISIAN' && (
+                    <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs text-slate-400">Kolom jawaban isian singkat siswa...</div>
+                  )}
+                  {tipe === 'URAIAN' && (
+                    <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs text-slate-400 min-h-[84px]">Area teks jawaban uraian siswa...</div>
+                  )}
+                </div>
+              </div>
+            ) : (
             <div className="p-6 overflow-y-auto flex-1 space-y-4">
               <div>
                 <label className="block text-sm font-bold mb-1">Tipe Soal</label>
@@ -504,6 +570,7 @@ import { fetchAPI } from '../api.js';
               )}
 
             </div>
+            )}
             <div className="p-6 border-t dark:border-slate-700 flex justify-end gap-4">
               <button onClick={onClose} className="px-6 py-2 rounded-lg font-bold bg-white-variant text-slate-800 hover:bg-white-variant/80">Batal</button>
               <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-gradient-to-r from-primary to-secondary text-on-primary text-on-primary hover:from-primary/90 hover:to-secondary/90">Simpan Soal</button>

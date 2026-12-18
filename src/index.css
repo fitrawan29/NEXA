@@ -514,5 +514,25 @@
   }
 }
 
+/* ExamRoom Reading Mode: Sepia (Warm Low-Glare Paper Theme for Long AKM Texts) */
+.exam-theme-sepia {
+  background-color: #f6efe0 !important;
+  color: #2c241b !important;
+}
+.exam-theme-sepia header,
+.exam-theme-sepia aside {
+  background-color: #fbf6ea !important;
+  border-color: #e4d8be !important;
+}
+.exam-theme-sepia main {
+  background-color: #f6efe0 !important;
+}
+.exam-theme-sepia .exam-surface-card {
+  background-color: #fffcf4 !important;
+  border-color: #e4d8be !important;
+  color: #2c241b !important;
+}
+
+
 
 

@@ -197,6 +197,8 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
   const [cloneModal, setCloneModal] = useState({ isOpen: false, source: null, targetKelas: '', token: '' });
   const [nexaImportModal, setNexaImportModal] = useState({ isOpen: false, file: null, bundle: null, status: null, error: null });
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [hasDownloadedBackup, setHasDownloadedBackup] = useState(false);
+  const [purgeModal, setPurgeModal] = useState({ isOpen: false, olderThanDays: 90, confirmText: '', isPurging: false });
 
   // R2: Question Bank Management State for Admin
   const [selectedMapel, setSelectedMapel] = useState(null);
@@ -1220,6 +1222,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       URL.revokeObjectURL(url);
 
       const totalRows = (manifest.tables.soal_ujian.record_count + manifest.tables.jadwal.record_count + manifest.tables.log_ujian.record_count + manifest.tables.jawaban_siswa.record_count);
+      setHasDownloadedBackup(true);
       showMessage(
         'Backup CBT Berhasil Diunduh',
         `Arsip data ujian (${totalRows} baris data dari 4 tabel) berhasil dibundel ke ${fileName}.`,
@@ -1230,6 +1233,32 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       showMessage('Gagal Backup', err.message, 'error');
     } finally {
       setIsBackingUp(false);
+    }
+  };
+
+  const handlePurgeOldExamData = async () => {
+    if (!hasDownloadedBackup) {
+      showMessage('Backup Diperlukan', 'Unduh Backup CBT (.zip) terlebih dahulu sebelum membersihkan data periode lama.', 'warning');
+      return;
+    }
+    if (purgeModal.confirmText.trim().toUpperCase() !== 'BERSIHKAN') {
+      showMessage('Konfirmasi Tidak Sesuai', 'Ketik BERSIHKAN untuk melanjutkan pembersihan data lama.', 'warning');
+      return;
+    }
+    setPurgeModal(prev => ({ ...prev, isPurging: true }));
+    try {
+      const res = await api('purge_old_exam_data', { older_than_days: Number(purgeModal.olderThanDays) || 90 });
+      if (res?.status === 'success') {
+        showMessage('Pembersihan Selesai', res.message || 'Data ujian lama berhasil dibersihkan.', 'success');
+        setPurgeModal({ isOpen: false, olderThanDays: 90, confirmText: '', isPurging: false });
+        if (typeof loadDashboardData === 'function') loadDashboardData();
+      } else {
+        showMessage('Gagal Membersihkan Data', res?.message || 'Terjadi kesalahan saat membersihkan data lama.', 'error');
+        setPurgeModal(prev => ({ ...prev, isPurging: false }));
+      }
+    } catch (err) {
+      showMessage('Gagal Membersihkan Data', err.message || 'Kesalahan jaringan.', 'error');
+      setPurgeModal(prev => ({ ...prev, isPurging: false }));
     }
   };
 
@@ -4901,6 +4930,15 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                     <span className="hidden sm:inline">{isBackingUp ? 'Membuat Backup...' : '1-Klik Backup CBT'}</span>
                   </button>
                   <button
+                    type="button"
+                    onClick={() => setPurgeModal({ isOpen: true, olderThanDays: 90, confirmText: '', isPurging: false })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 transition-colors min-h-[44px]"
+                    title="Arsip & Bersihkan Sesi Ujian Lama (Jaga Kuota 500 MB)"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">cleaning_services</span>
+                    <span className="hidden md:inline">Bersihkan Data Lama</span>
+                  </button>
+                  <button
                     onClick={() => openCreateModal('jadwal')}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary/90 text-white shadow-sm transition-all active:scale-95 min-h-[44px]"
                   >
@@ -4909,6 +4947,37 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   </button>
                 </div>
               </div>
+
+              {/* Non-blocking Concurrent Schedule Density Indicator (Anti-200 Peak Connections) */}
+              {(() => {
+                const activeOrUpcoming = (dataJadwal || []).filter(j => j.status_ujian === 'AKTIF' || j.status_ujian === 'BELUM MULAI');
+                let maxOverlapCount = 0;
+                for (let i = 0; i < activeOrUpcoming.length; i++) {
+                  const aStart = new Date(activeOrUpcoming[i].waktu_mulai).getTime();
+                  const aEnd = new Date(activeOrUpcoming[i].waktu_selesai).getTime();
+                  if (!Number.isFinite(aStart) || !Number.isFinite(aEnd)) continue;
+                  const overlapping = activeOrUpcoming.filter(b => {
+                    const bStart = new Date(b.waktu_mulai).getTime();
+                    const bEnd = new Date(b.waktu_selesai).getTime();
+                    return Number.isFinite(bStart) && Number.isFinite(bEnd) && aStart < bEnd && bStart < aEnd;
+                  });
+                  if (overlapping.length >= 2) {
+                    const estStudents = (dataSiswa || []).filter(s =>
+                      overlapping.some(ov => isClassMatching(s.kelas, ov.target_kelas, s.kelas_paralel))
+                    ).length;
+                    if (estStudents > maxOverlapCount) maxOverlapCount = estStudents;
+                  }
+                }
+                if (maxOverlapCount <= 150) return null;
+                return (
+                  <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                    <span className="material-symbols-outlined text-amber-500 text-[18px] shrink-0 mt-0.5">warning</span>
+                    <div className="leading-relaxed">
+                      <strong>Kepadatan Jadwal Serentak Terdeteksi (~{maxOverlapCount} siswa):</strong> Beberapa jadwal aktif/mendatang memiliki jam mulai bersamaan. Untuk menjaga stabilitas koneksi puncak Supabase Free Tier (200 koneksi), disarankan memberi jeda gelombang 5–10 menit antar rombel.
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Status Filter Tabs & Controls */}
               <div className="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex flex-col gap-3">
@@ -7456,6 +7525,97 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       {renderImportModal()}
       {renderCloneModal()}
       {renderNexaImportModal()}
+      {purgeModal.isOpen && (
+        <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[20px]">cleaning_services</span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base text-slate-800 dark:text-white">Arsip & Bersihkan Data Lama</h3>
+                  <p className="text-[11px] text-slate-500">Jaga kapasitas Postgres tetap lega (&lt; 500 MB)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPurgeModal(prev => ({ ...prev, isOpen: false }))}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs sm:text-sm">
+              <div className={`p-3 rounded-xl border ${hasDownloadedBackup ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'}`}>
+                <p className="font-bold text-xs mb-1">Langkah 1: Unduh Backup ZIP</p>
+                <p className="text-xs leading-relaxed">
+                  {hasDownloadedBackup
+                    ? 'Backup arsip ZIP sudah diunduh pada sesi ini. Anda dapat melanjutkan pembersihan.'
+                    : 'Demi keamanan, unduh arsip penuh (.zip) terlebih dahulu sebelum menghapus log ujian lama.'}
+                </p>
+                {!hasDownloadedBackup && (
+                  <button
+                    type="button"
+                    onClick={handleExportBackupArchive}
+                    disabled={isBackingUp}
+                    className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold min-h-[36px]"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">archive</span>
+                    <span>{isBackingUp ? 'Membuat Backup...' : 'Unduh Backup ZIP Sekarang'}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Langkah 2: Hapus sesi SELESAI lebih lama dari</label>
+                <select
+                  value={purgeModal.olderThanDays}
+                  onChange={(e) => setPurgeModal(prev => ({ ...prev, olderThanDays: Number(e.target.value) }))}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm min-h-[42px]"
+                >
+                  <option value={90}>90 Hari (3 Bulan)</option>
+                  <option value={180}>180 Hari (1 Semester)</option>
+                  <option value={365}>365 Hari (1 Tahun Ajaran)</option>
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  Hanya menghapus <code>log_ujian</code> (status SELESAI), <code>jawaban_siswa</code> terkait, dan <code>audit_log</code> lama. Bank soal, siswa, guru, dan sesi aktif <strong>tidak tersentuh</strong>.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Ketik <code>BERSIHKAN</code> untuk konfirmasi</label>
+                <input
+                  type="text"
+                  value={purgeModal.confirmText}
+                  onChange={(e) => setPurgeModal(prev => ({ ...prev, confirmText: e.target.value }))}
+                  placeholder="BERSIHKAN"
+                  disabled={!hasDownloadedBackup}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm disabled:opacity-50 min-h-[42px]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPurgeModal(prev => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold min-h-[42px]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePurgeOldExamData}
+                  disabled={!hasDownloadedBackup || purgeModal.confirmText.trim().toUpperCase() !== 'BERSIHKAN' || purgeModal.isPurging}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-40 min-h-[42px]"
+                >
+                  {purgeModal.isPurging ? 'Membersihkan...' : 'Bersihkan Data Lama'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {renderDeleteModal()}
       {renderProfileModal()}
       {renderConfirmDialog()}

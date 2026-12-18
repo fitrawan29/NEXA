@@ -15,6 +15,7 @@ import {
   PasswordInput
 } from '../components/UI.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
+import SimulasiUjianModal from '../components/SimulasiUjianModal.jsx';
 
 /**
  * Calm countdown component: formatted time without aggressive flashing
@@ -158,13 +159,13 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
     }
   }, [activeTab]);
 
-  // Heartbeat session sync (suppressed during active exam because ExamRoom handles session status)
+  // Heartbeat session sync (suppressed during active exam; 180s interval + jitter to protect Free Tier Egress/Connections)
   useEffect(() => {
     if (activeExamData) return;
     const interval = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (user && user.session_token) {
-        const jitterMs = Math.floor(Math.random() * 8000);
+        const jitterMs = Math.floor(Math.random() * 15000);
         if (jitterMs > 0) await new Promise(r => setTimeout(r, jitterMs));
         const res = await api('heartbeat_siswa', { id_siswa: currentUserId, session_token: user.session_token });
         if (res.status === 'error' && res.session_conflict === true) {
@@ -172,20 +173,17 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
           showMessage('Sesi Berakhir', 'Sesi Anda telah digantikan oleh login di perangkat lain atau waktu telah habis.', 'error');
         }
       }
-    }, 60000);
+    }, 180000);
     return () => clearInterval(interval);
   }, [user, currentUserId, activeExamData]);
 
-  // Background polling for exam schedule & grades (non-active exam only, 60000ms anti-429)
-  useEffect(() => {
-    if (activeExamData) return;
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      loadJadwal(false);
-      loadRiwayat();
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [currentUserId, activeExamData]);
+  // SOP Free Tier: Jadwal & riwayat menggunakan penyegaran manual on-demand (tanpa auto-polling 60s)
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [simulasiOpen, setSimulasiOpen] = useState(false);
+  const handleManualRefresh = async () => {
+    await Promise.all([loadJadwal(true), loadRiwayat()]);
+    setLastSyncedAt(new Date());
+  };
 
   const loadPengumuman = async () => {
     const res = await api('get_pengumuman', { role: 'siswa' });
@@ -781,14 +779,22 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
               
               {/* Left 2 Cols: Ujian Hari Ini */}
               <div className="lg:col-span-2 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white">Ujian Hari Ini</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Jadwal ujian yang berlangsung atau harus diselesaikan hari ini</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Jadwal ujian yang berlangsung atau harus diselesaikan hari ini
+                      {lastSyncedAt && ` • Diperbarui ${lastSyncedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`}
+                    </p>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => setActiveTab('jadwal')} rightIcon="arrow_forward">
-                    Lihat Semua
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button variant="secondary" size="sm" onClick={handleManualRefresh} leftIcon="refresh" disabled={isLoading}>
+                      Segarkan
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setActiveTab('jadwal')} rightIcon="arrow_forward">
+                      Lihat Semua
+                    </Button>
+                  </div>
                 </div>
 
                 {isLoading ? (
@@ -848,6 +854,24 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   </CardContent>
                 </Card>
 
+                {/* Simulasi AKM Lokal (Zero-Query Client Practice) */}
+                <Card>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400">quiz</span>
+                      <CardTitle>Latihan Simulasi AKM</CardTitle>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3 pt-1">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Coba 5 tipe soal ujian (PG, PGK, Menjodohkan, Isian, Uraian) secara lokal tanpa memengaruhi nilai asli.
+                    </p>
+                    <Button variant="secondary" size="sm" className="w-full" leftIcon="play_arrow" onClick={() => setSimulasiOpen(true)}>
+                      Mulai Simulasi Lokal
+                    </Button>
+                  </CardContent>
+                </Card>
+
               </div>
             </div>
           </div>
@@ -861,24 +885,32 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h3 className="text-xl font-bold text-slate-800 dark:text-white">Jadwal Ujian Siswa</h3>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Daftar lengkap jadwal ujian aktif, mendatang, dan riwayat selesai</p>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  Daftar lengkap jadwal ujian aktif, mendatang, dan riwayat selesai
+                  {lastSyncedAt && ` • Diperbarui ${lastSyncedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`}
+                </p>
               </div>
 
-              {/* Filter Pills */}
-              <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700">
-                {['HARI INI', 'AKAN DATANG', 'SELESAI'].map((filter) => (
-                  <button
-                    key={filter}
-                    onClick={() => setJadwalFilter(filter)}
-                    className={`px-4 py-2 text-xs font-bold rounded-lg transition-all min-h-[44px] ${
-                      jadwalFilter === filter
-                        ? 'bg-white dark:bg-slate-700 text-primary dark:text-primary-400 shadow-sm'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {filter}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button variant="secondary" size="sm" onClick={handleManualRefresh} leftIcon="refresh" disabled={isLoading}>
+                  Segarkan
+                </Button>
+                {/* Filter Pills */}
+                <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700">
+                  {['HARI INI', 'AKAN DATANG', 'SELESAI'].map((filter) => (
+                    <button
+                      key={filter}
+                      onClick={() => setJadwalFilter(filter)}
+                      className={`px-4 py-2 text-xs font-bold rounded-lg transition-all min-h-[44px] ${
+                        jadwalFilter === filter
+                          ? 'bg-white dark:bg-slate-700 text-primary dark:text-primary-400 shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1391,6 +1423,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
           </div>
         </div>
       )}
+      <SimulasiUjianModal isOpen={simulasiOpen} onClose={() => setSimulasiOpen(false)} />
     </div>
   );
 };

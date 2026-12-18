@@ -1272,17 +1272,17 @@ export { supabaseClient };
           // ================= ADMIN DASHBOARD =================
           case 'get_admin_dashboard_data': {
             const [siswaRes, guruRes, jadwalRes, aktifRes, mapelRes, soalRes] = await Promise.all([
-              supabaseClient.from('siswa').select('id_siswa', { count: 'exact' }).eq('npsn', payload.npsn),
-              supabaseClient.from('guru').select('id_guru', { count: 'exact' }).eq('npsn', payload.npsn),
-              supabaseClient.from('jadwal').select('id_jadwal', { count: 'exact' }).eq('npsn', payload.npsn),
-              supabaseClient.from('log_ujian').select('id_log, jadwal!inner(npsn)', { count: 'exact' }).eq('status_ujian', 'SEDANG KERJA').eq('jadwal.npsn', payload.npsn),
-              supabaseClient.from('mata_pelajaran').select('id_mapel', { count: 'exact' }).eq('npsn', payload.npsn),
-              supabaseClient.from('soal_ujian').select('id_soal', { count: 'exact' }).eq('npsn', payload.npsn).neq('tipe_soal', 'SKEMA_DEFAULT').neq('tipe_soal', 'SKEMA_PENILAIAN').neq('tipe_soal', 'MAPEL_ALLOC')
+              supabaseClient.from('siswa').select('id_siswa', { count: 'exact', head: true }).eq('npsn', payload.npsn),
+              supabaseClient.from('guru').select('id_guru', { count: 'exact', head: true }).eq('npsn', payload.npsn),
+              supabaseClient.from('jadwal').select('id_jadwal', { count: 'exact', head: true }).eq('npsn', payload.npsn),
+              supabaseClient.from('log_ujian').select('id_log, jadwal!inner(npsn)', { count: 'exact', head: true }).eq('status_ujian', 'SEDANG KERJA').eq('jadwal.npsn', payload.npsn),
+              supabaseClient.from('mata_pelajaran').select('id_mapel', { count: 'exact', head: true }).eq('npsn', payload.npsn),
+              supabaseClient.from('soal_ujian').select('id_soal', { count: 'exact', head: true }).eq('npsn', payload.npsn).neq('tipe_soal', 'SKEMA_DEFAULT').neq('tipe_soal', 'SKEMA_PENILAIAN').neq('tipe_soal', 'MAPEL_ALLOC')
             ]);
 
             const { data: allJadwalData } = await supabaseClient
               .from('jadwal')
-              .select('*, guru(nama_guru), mata_pelajaran(nama_mapel)')
+              .select('id_jadwal, npsn, id_mapel, id_guru, target_kelas, waktu_mulai, waktu_selesai, durasi_menit, token, status, guru(nama_guru), mata_pelajaran(nama_mapel)')
               .eq('npsn', payload.npsn);
             
             const now = await getTrueNow();
@@ -3264,6 +3264,71 @@ export { supabaseClient };
                 log_ujian: logData,
                 jawaban_siswa: jawabanData
               }
+            };
+          }
+
+          case 'purge_old_exam_data': {
+            const effectiveNpsn = payload.npsn;
+            if (!effectiveNpsn) return { status: 'error', message: 'NPSN diperlukan untuk pembersihan data lama.' };
+            const olderThanDays = Number(payload.older_than_days);
+            if (!Number.isFinite(olderThanDays) || olderThanDays < 30) {
+              return { status: 'error', message: 'Batas retensi minimal adalah 30 hari demi keamanan data aktif.' };
+            }
+            const cutoffIso = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString();
+
+            const { data: jadwalRows, error: jErr } = await supabaseClient
+              .from('jadwal')
+              .select('id_jadwal')
+              .eq('npsn', effectiveNpsn);
+            if (jErr) return { status: 'error', message: jErr.message };
+
+            const jadwalIds = (jadwalRows || []).map(j => j.id_jadwal).filter(Boolean);
+            let deletedLogs = 0;
+            let deletedJawaban = 0;
+
+            if (jadwalIds.length > 0) {
+              const { data: oldLogs, error: lErr } = await supabaseClient
+                .from('log_ujian')
+                .select('id_log')
+                .in('id_jadwal', jadwalIds)
+                .eq('status_ujian', 'SELESAI')
+                .lt('created_at', cutoffIso);
+              if (lErr) return { status: 'error', message: lErr.message };
+
+              const oldLogIds = (oldLogs || []).map(l => l.id_log).filter(Boolean);
+              const chunkSize = 100;
+              for (let i = 0; i < oldLogIds.length; i += chunkSize) {
+                const chunk = oldLogIds.slice(i, i + chunkSize);
+                const { error: delJErr } = await supabaseClient
+                  .from('jawaban_siswa')
+                  .delete()
+                  .in('id_log', chunk);
+                if (delJErr) return { status: 'error', message: `Gagal membersihkan jawaban lama: ${delJErr.message}` };
+                deletedJawaban += chunk.length;
+
+                const { error: delLErr } = await supabaseClient
+                  .from('log_ujian')
+                  .delete()
+                  .in('id_log', chunk)
+                  .eq('status_ujian', 'SELESAI');
+                if (delLErr) return { status: 'error', message: `Gagal membersihkan log lama: ${delLErr.message}` };
+                deletedLogs += chunk.length;
+              }
+            }
+
+            // Cleanup old audit_log entries for this school
+            await supabaseClient
+              .from('audit_log')
+              .delete()
+              .eq('npsn', effectiveNpsn)
+              .lt('created_at', cutoffIso);
+
+            return {
+              status: 'success',
+              message: deletedLogs > 0
+                ? `Berhasil membersihkan ${deletedLogs} sesi ujian selesai (lebih lama dari ${olderThanDays} hari).`
+                : `Tidak ditemukan sesi ujian selesai yang lebih lama dari ${olderThanDays} hari.`,
+              data: { deletedLogs, deletedJawabanBatches: deletedJawaban, cutoffIso }
             };
           }
 

@@ -4,6 +4,7 @@ import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import ModalPeriksaUraian from '../components/ModalPeriksaUraian.jsx';
 import SkemaPenilaianPanel from '../components/SkemaPenilaianPanel.jsx';
+import { computeClientItemAnalysis } from '../utils/itemAnalysis.js';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { SORT_HASIL_OPTIONS, sortHasilSiswaList } from '../utils/sortHasil.js';
@@ -5177,6 +5178,18 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                       <span className="material-symbols-outlined text-[16px]">grid_on</span>
                       <span>Matriks Jawaban (No. 1–{rekapJawabanData?.soal_list?.length || 0})</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setHasilViewMode('analisis')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[38px] ${
+                        hasilViewMode === 'analisis'
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">analytics</span>
+                      <span>Analisis Butir (Lokal)</span>
+                    </button>
                   </div>
                   {hasilViewMode === 'matriks' && (
                     <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
@@ -5286,6 +5299,85 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     </table>
                   </div>
                 </div>
+                ) : hasilViewMode === 'analisis' ? (
+                  (() => {
+                    const analysis = computeClientItemAnalysis(
+                      rekapJawabanData?.soal_list || [],
+                      filteredSiswa || [],
+                      rekapJawabanData?.jawaban_by_log || {}
+                    );
+                    return (
+                      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs p-4 sm:p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100">Analisis Butir Soal Otomatis</h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              Dihitung langsung di browser dari {analysis.totalPeserta} peserta (tanpa query server tambahan).
+                            </p>
+                          </div>
+                          {analysis.hardestTop3.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">3 Soal Tersulit:</span>
+                              {analysis.hardestTop3.map(h => (
+                                <span key={h.id_soal} className="px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                                  No. {h.nomor_soal} ({h.pctBenar}%)
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {analysis.items.length === 0 ? (
+                          <div className="p-6 text-center text-xs text-slate-500">Belum ada data butir soal untuk dianalisis.</div>
+                        ) : (
+                          <div className="overflow-x-auto max-h-[55vh]">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase text-slate-500 sticky top-0">
+                                <tr>
+                                  <th className="p-2.5 text-center w-14">No</th>
+                                  <th className="p-2.5 w-20">Tipe</th>
+                                  <th className="p-2.5">Cuplikan Pertanyaan</th>
+                                  <th className="p-2.5 text-center">Benar</th>
+                                  <th className="p-2.5 text-center">Salah</th>
+                                  <th className="p-2.5 text-center">Kosong</th>
+                                  <th className="p-2.5 text-center">% Benar</th>
+                                  <th className="p-2.5 text-center">Kategori</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
+                                {analysis.items.map(item => (
+                                  <tr key={item.id_soal} className="hover:bg-slate-50/70 dark:hover:bg-slate-750/40">
+                                    <td className="p-2.5 text-center font-bold text-slate-700 dark:text-slate-200">{item.nomor_soal}</td>
+                                    <td className="p-2.5">
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[10px] font-bold">{item.tipe_soal}</span>
+                                    </td>
+                                    <td className="p-2.5 max-w-xs truncate text-slate-700 dark:text-slate-300" title={item.pertanyaanText}>
+                                      {item.pertanyaanText || '-'}
+                                    </td>
+                                    <td className="p-2.5 text-center font-semibold text-emerald-600 dark:text-emerald-400">{item.benar}</td>
+                                    <td className="p-2.5 text-center font-semibold text-rose-600 dark:text-rose-400">{item.salah}</td>
+                                    <td className="p-2.5 text-center text-slate-400">{item.kosong}</td>
+                                    <td className="p-2.5 text-center font-black">{item.pctBenar}%</td>
+                                    <td className="p-2.5 text-center">
+                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        item.kategori === 'Mudah'
+                                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                          : item.kategori === 'Sedang'
+                                            ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                                            : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                      }`}>
+                                        {item.kategori}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
                 ) : (
                   /* Matriks Jawaban Lengkap Semua Siswa + Kunci Jawaban Guru */
                   <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-xs">
