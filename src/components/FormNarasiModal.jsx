@@ -55,7 +55,7 @@ const FormNarasiModal = ({ isOpen, data, onClose, onSave }) => {
         </div>
         <div className="p-6 border-t dark:border-slate-700 flex justify-end gap-4">
           <button onClick={onClose} className="px-6 py-2 rounded-lg font-bold bg-slate-100 text-slate-800 hover:bg-slate-200">Batal</button>
-          <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-gradient-to-r from-primary to-secondary text-on-primary hover:opacity-90">Simpan Narasi Soal</button>
+          <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-primary hover:bg-primary-600 text-on-primary transition-colors">Simpan Narasi Soal</button>
         </div>
       </div>
     </div>

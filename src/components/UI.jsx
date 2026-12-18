@@ -421,9 +421,9 @@ export const StatusBadge = ({
       ping: 'bg-sky-400',
     },
     purple: {
-      badge: 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/60',
-      dot: 'bg-purple-500',
-      ping: 'bg-purple-400',
+      badge: 'bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/60',
+      dot: 'bg-cyan-500',
+      ping: 'bg-cyan-400',
     },
   }[resolvedVariant] || {
     badge: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700',

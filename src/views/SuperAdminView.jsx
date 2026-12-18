@@ -163,7 +163,7 @@ import { PasswordInput } from '../components/UI.jsx';
                 )}
                 <div className="flex justify-end space-x-2 pt-4">
                   <button type="button" onClick={() => setFormModal({ isOpen: false, type: '', isEdit: false, editItem: null })} className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">Batal</button>
-                  <button type="submit" disabled={isSubmitting} className="px-4 py-2 rounded-lg text-sm font-semibold bg-gradient-to-r from-primary to-secondary text-white hover:from-primary/90 hover:to-secondary/90 transition-all shadow-sm disabled:opacity-50">{isSubmitting ? 'Menyimpan...' : 'Simpan'}</button>
+                  <button type="submit" disabled={isSubmitting} className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary hover:bg-primary-600 text-white transition-colors shadow-sm disabled:opacity-50">{isSubmitting ? 'Menyimpan...' : 'Simpan'}</button>
                 </div>
               </form>
             </div>
@@ -233,25 +233,25 @@ import { PasswordInput } from '../components/UI.jsx';
                   <p className="text-sm text-slate-500 mb-6">Ringkasan statistik dari seluruh sekolah yang terdaftar di sistem.</p>
                   
                   <div className="grid grid-cols-2 gap-2 mb-6">
-                     <div className="bg-gradient-to-br from-blue-500 to-indigo-600 p-3 rounded-2xl shadow-sm text-white flex flex-col justify-between">
-                        <span className="material-symbols-outlined text-white/70 mb-1 text-lg">public</span>
-                        <span className="text-xl font-bold">{dataAnalytics.concurrentUsers || 0}</span>
-                        <span className="text-[10px] font-medium opacity-90 leading-tight">Ujian Aktif Saat Ini</span>
+                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 rounded-2xl shadow-sm flex flex-col justify-between">
+                        <span className="material-symbols-outlined text-blue-600 dark:text-blue-400 mb-1 text-lg">public</span>
+                        <span className="text-xl font-bold text-slate-900 dark:text-slate-100">{dataAnalytics.concurrentUsers || 0}</span>
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">Ujian Aktif Saat Ini</span>
                      </div>
-                     <div className="bg-gradient-to-br from-green-400 to-emerald-600 p-3 rounded-2xl shadow-sm text-white flex flex-col justify-between">
-                        <span className="material-symbols-outlined text-white/70 mb-1 text-lg">school</span>
-                        <span className="text-xl font-bold">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_siswa, 0) || 0}</span>
-                        <span className="text-[10px] font-medium opacity-90 leading-tight">Total Siswa Terdaftar</span>
+                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 rounded-2xl shadow-sm flex flex-col justify-between">
+                        <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400 mb-1 text-lg">school</span>
+                        <span className="text-xl font-bold text-slate-900 dark:text-slate-100">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_siswa, 0) || 0}</span>
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">Total Siswa Terdaftar</span>
                      </div>
-                     <div className="bg-gradient-to-br from-orange-400 to-red-500 p-3 rounded-2xl shadow-sm text-white flex flex-col justify-between">
-                        <span className="material-symbols-outlined text-white/70 mb-1 text-lg">badge</span>
-                        <span className="text-xl font-bold">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_guru, 0) || 0}</span>
-                        <span className="text-[10px] font-medium opacity-90 leading-tight">Total Guru</span>
+                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 rounded-2xl shadow-sm flex flex-col justify-between">
+                        <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 mb-1 text-lg">badge</span>
+                        <span className="text-xl font-bold text-slate-900 dark:text-slate-100">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_guru, 0) || 0}</span>
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">Total Guru</span>
                      </div>
-                     <div className="bg-gradient-to-br from-purple-500 to-fuchsia-600 p-3 rounded-2xl shadow-sm text-white flex flex-col justify-between">
-                        <span className="material-symbols-outlined text-white/70 mb-1 text-lg">quiz</span>
-                        <span className="text-xl font-bold">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_soal, 0) || 0}</span>
-                        <span className="text-[10px] font-medium opacity-90 leading-tight">Total Soal Bank</span>
+                     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 rounded-2xl shadow-sm flex flex-col justify-between">
+                        <span className="material-symbols-outlined text-cyan-600 dark:text-cyan-400 mb-1 text-lg">quiz</span>
+                        <span className="text-xl font-bold text-slate-900 dark:text-slate-100">{dataAnalytics.stats?.reduce((acc, s) => acc + s.total_soal, 0) || 0}</span>
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">Total Soal Bank</span>
                      </div>
                   </div>
 
@@ -330,7 +330,7 @@ import { PasswordInput } from '../components/UI.jsx';
                   {/* FAB Tambah */}
                   <button 
                     onClick={() => setFormModal({ isOpen: true, type: 'sekolah', isEdit: false })}
-                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-gradient-to-r from-primary to-secondary text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
+                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-primary hover:bg-primary-600 text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
                     <span className="material-symbols-outlined text-2xl">add</span>
                   </button>
                 </div>
@@ -373,7 +373,7 @@ import { PasswordInput } from '../components/UI.jsx';
                   {/* FAB Tambah */}
                   <button 
                     onClick={() => setFormModal({ isOpen: true, type: 'admin', isEdit: false })}
-                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-gradient-to-r from-primary to-secondary text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
+                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-primary hover:bg-primary-600 text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
                     <span className="material-symbols-outlined text-2xl">add</span>
                   </button>
                 </div>
@@ -407,7 +407,7 @@ import { PasswordInput } from '../components/UI.jsx';
                   {/* FAB Tambah */}
                   <button 
                     onClick={() => setFormModal({ isOpen: true, type: 'pengumuman', isEdit: false })}
-                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-gradient-to-r from-primary to-secondary text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
+                    className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 w-10 h-10 bg-primary hover:bg-primary-600 text-white rounded-full shadow-lg flex items-center justify-center hover:scale-105 transition-transform z-10">
                     <span className="material-symbols-outlined text-2xl">add</span>
                   </button>
                 </div>

@@ -665,7 +665,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       {/* ------------------------------------------------------------- */}
       {/* MOBILE HEADER BANNER (md:hidden)                              */}
       {/* ------------------------------------------------------------- */}
-      <div className="md:hidden flex-shrink-0 z-30 bg-gradient-to-r from-primary-600 to-primary-400 dark:from-slate-900 dark:to-slate-800 text-white px-5 pt-6 pb-6 shadow-md dark:border-b dark:border-slate-800 transition-colors duration-300">
+      <div className="md:hidden flex-shrink-0 z-30 bg-primary dark:bg-slate-900 text-white px-5 pt-6 pb-6 shadow-md dark:border-b dark:border-slate-800 transition-colors duration-300">
         <div className="flex justify-between items-start gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -762,7 +762,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
               </Card>
 
               <Card className="p-4 sm:p-5 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-2xl">military_tech</span>
                 </div>
                 <div className="min-w-0">
@@ -1309,7 +1309,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   <span className="font-bold text-lg text-slate-800 dark:text-white">{detailNilaiModal.nilai_auto}</span>
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/60 rounded-2xl p-4 text-center">
-                  <span className="material-symbols-outlined text-purple-500 mb-1">edit_document</span>
+                  <span className="material-symbols-outlined text-cyan-500 mb-1">edit_document</span>
                   <span className="block text-xs text-slate-500">Uraian / Essay</span>
                   <span className="font-bold text-lg text-slate-800 dark:text-white">
                     {detailNilaiModal.menunggu_koreksi ? 'Menunggu' : detailNilaiModal.nilai_uraian}

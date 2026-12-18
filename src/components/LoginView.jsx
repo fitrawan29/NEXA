@@ -10,8 +10,8 @@ const LOGIN_ROLES = [
     desc: 'Ikuti ujian & lihat hasil',
     splashTitle: 'Portal Siswa',
     splashSub: 'Ruang ujian aman & terpantau',
-    accent: '#10b981',
-    accentSoft: 'rgba(16, 185, 129, 0.14)',
+    accent: '#059669',
+    accentSoft: 'rgba(5, 150, 105, 0.12)',
   },
   {
     val: 'guru',
@@ -21,8 +21,8 @@ const LOGIN_ROLES = [
     desc: 'Kelola soal & koreksi nilai',
     splashTitle: 'Portal Guru',
     splashSub: 'Bank soal, analisis & penilaian',
-    accent: '#f59e0b',
-    accentSoft: 'rgba(245, 158, 11, 0.14)',
+    accent: '#d97706',
+    accentSoft: 'rgba(217, 119, 6, 0.12)',
   },
   {
     val: 'admin',
@@ -32,8 +32,8 @@ const LOGIN_ROLES = [
     desc: 'Atur jadwal & peserta ujian',
     splashTitle: 'Portal Admin',
     splashSub: 'Manajemen jadwal & proktor sekolah',
-    accent: '#3b82f6',
-    accentSoft: 'rgba(59, 130, 246, 0.14)',
+    accent: '#2563eb',
+    accentSoft: 'rgba(37, 99, 235, 0.12)',
   },
   {
     val: 'super_admin',
@@ -43,8 +43,8 @@ const LOGIN_ROLES = [
     desc: 'Kelola instansi sekolah',
     splashTitle: 'Portal Super Admin',
     splashSub: 'Kendali penuh multi-instansi',
-    accent: '#6366f1',
-    accentSoft: 'rgba(99, 102, 241, 0.14)',
+    accent: '#0e7490',
+    accentSoft: 'rgba(14, 116, 144, 0.12)',
   },
 ];
 
@@ -415,7 +415,7 @@ function LoginVectorScene({ activeRole }) {
           {/* Central Institutional Hub */}
           <g transform="translate(80, 78)">
             <circle r="44" stroke={accent} strokeOpacity="0.22" strokeWidth="1.2" strokeDasharray="5 5" className="login-orbit-spin" />
-            <circle r="32" fill="#0f172a" stroke={accent} strokeOpacity="0.65" strokeWidth="1.8" />
+            <circle r="32" fill="#0d0e11" stroke={accent} strokeOpacity="0.65" strokeWidth="1.8" />
             <circle r="22" fill={accent} fillOpacity="0.14" />
             <path
               d="M-9 2 L-3 8 L10 -6"
@@ -428,36 +428,36 @@ function LoginVectorScene({ activeRole }) {
 
           {/* Lane 1: Sesi Terisolasi */}
           <g className="login-float-slow">
-            <rect x="258" y="16" width="184" height="36" rx="10" fill="#0f172a" stroke="white" strokeOpacity="0.12" />
+            <rect x="258" y="16" width="184" height="36" rx="10" fill="#0d0e11" stroke="white" strokeOpacity="0.12" />
             <circle cx="276" cy="34" r="5" fill={accent} fillOpacity="0.25" stroke={accent} strokeWidth="1.5" />
-            <text x="290" y="32" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
+            <text x="290" y="32" fill="#f8f8f6" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
               Sesi Terisolasi
             </text>
-            <text x="290" y="44" fill="#94a3b8" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
+            <text x="290" y="44" fill="#9a9a94" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
               Token unik per perangkat
             </text>
           </g>
 
           {/* Lane 2: Bank Soal & AKM */}
           <g>
-            <rect x="258" y="60" width="184" height="36" rx="10" fill="#0f172a" stroke={accent} strokeOpacity="0.38" />
+            <rect x="258" y="60" width="184" height="36" rx="10" fill="#0d0e11" stroke={accent} strokeOpacity="0.38" />
             <circle cx="276" cy="78" r="5" fill={accent} />
-            <text x="290" y="76" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
+            <text x="290" y="76" fill="#f8f8f6" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
               Distribusi Soal Cepat
             </text>
-            <text x="290" y="88" fill="#94a3b8" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
+            <text x="290" y="88" fill="#9a9a94" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
               Ringan &amp; hemat bandwidth
             </text>
           </g>
 
           {/* Lane 3: Penilaian & Rekap */}
           <g className="login-float-slow" style={{ animationDelay: '1.2s' }}>
-            <rect x="258" y="104" width="184" height="36" rx="10" fill="#0f172a" stroke="white" strokeOpacity="0.12" />
+            <rect x="258" y="104" width="184" height="36" rx="10" fill="#0d0e11" stroke="white" strokeOpacity="0.12" />
             <circle cx="276" cy="122" r="5" fill={accent} fillOpacity="0.25" stroke={accent} strokeWidth="1.5" />
-            <text x="290" y="120" fill="#f8fafc" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
+            <text x="290" y="120" fill="#f8f8f6" fontSize="11" fontWeight="700" fontFamily="Nunito, sans-serif">
               Koreksi &amp; Rekap Nilai
             </text>
-            <text x="290" y="132" fill="#94a3b8" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
+            <text x="290" y="132" fill="#9a9a94" fontSize="9" fontWeight="600" fontFamily="Nunito, sans-serif">
               Terstruktur untuk sekolah
             </text>
           </g>

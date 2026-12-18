@@ -775,7 +775,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const MAPEL_COLORS = [
     { bg: 'bg-primary/10 dark:bg-primary/10', text: 'text-primary dark:text-primary-400', border: 'border-primary/30/60 dark:border-primary/30', icon: 'bg-primary/15 dark:bg-primary/15 text-primary dark:text-primary-300' },
     { bg: 'bg-blue-50 dark:bg-blue-950/40', text: 'text-blue-600 dark:text-blue-400', border: 'border-blue-200/60 dark:border-blue-800/60', icon: 'bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300' },
-    { bg: 'bg-purple-50 dark:bg-purple-950/40', text: 'text-purple-600 dark:text-purple-400', border: 'border-purple-200/60 dark:border-purple-800/60', icon: 'bg-purple-100 dark:bg-purple-900/60 text-purple-600 dark:text-purple-300' },
+    { bg: 'bg-cyan-50 dark:bg-cyan-950/40', text: 'text-cyan-600 dark:text-cyan-400', border: 'border-cyan-200/60 dark:border-cyan-800/60', icon: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-600 dark:text-cyan-300' },
     { bg: 'bg-amber-50 dark:bg-amber-950/40', text: 'text-amber-600 dark:text-amber-400', border: 'border-amber-200/60 dark:border-amber-800/60', icon: 'bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-300' },
     { bg: 'bg-rose-50 dark:bg-rose-950/40', text: 'text-rose-600 dark:text-rose-400', border: 'border-rose-200/60 dark:border-rose-800/60', icon: 'bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300' },
     { bg: 'bg-cyan-50 dark:bg-cyan-950/40', text: 'text-cyan-600 dark:text-cyan-400', border: 'border-cyan-200/60 dark:border-cyan-800/60', icon: 'bg-cyan-100 dark:bg-cyan-900/60 text-cyan-600 dark:text-cyan-300' }
@@ -800,7 +800,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       case 'ISIAN_SINGKAT':
         return <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border border-cyan-200/70 dark:border-cyan-800/60">ISIAN SINGKAT</span>;
       case 'URAIAN':
-        return <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/70 dark:border-purple-800/60">URAIAN</span>;
+        return <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border border-cyan-200/70 dark:border-cyan-800/60">URAIAN</span>;
       case 'NARASI':
         return <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60">NARASI SOAL</span>;
       default:
@@ -3225,7 +3225,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                       </button>
                       <button
                         onClick={() => setIsPreviewOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 hover:bg-purple-100 transition-colors min-h-[44px]"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 transition-colors min-h-[44px]"
                         title="Pratinjau Ujian"
                       >
                         <span className="material-symbols-outlined text-[18px]">preview</span>
@@ -3289,17 +3289,17 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                   {/* Integrated Subject Sub-Mapel Breakdown & Filter Strip */}
                   {curSubMapelList.length > 0 && (
-                    <div className="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-teal-200/80 dark:border-teal-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0 flex items-center gap-1 mr-1">
+                        <span className="text-xs font-bold text-teal-600 dark:text-teal-400 shrink-0 flex items-center gap-1 mr-1">
                           <span className="material-symbols-outlined text-[15px]">layers</span> Rumpun:
                         </span>
                         <button
                           onClick={() => { setFilterSubMapel('ALL'); setBankSoalPage(1); }}
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-h-[36px] ${
                             filterSubMapel === 'ALL'
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100'
+                              ? 'bg-teal-600 text-white shadow-xs'
+                              : 'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100'
                           }`}
                         >
                           Semua Bidang ({dataSoal.filter(s => !['SKEMA_PENILAIAN', 'SKEMA_DEFAULT', 'MAPEL_ALLOC', 'NARASI'].includes(s.tipe_soal)).length})
@@ -3310,7 +3310,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                             onClick={() => { setFilterSubMapel(sm); setBankSoalPage(1); }}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-h-[36px] ${
                               filterSubMapel === sm
-                                ? 'bg-indigo-600 text-white shadow-xs'
+                                ? 'bg-teal-600 text-white shadow-xs'
                                 : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
                             }`}
                           >
@@ -3319,7 +3319,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                         ))}
                       </div>
                       <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 self-end sm:self-auto">
-                        Kolaborasi Tim: <span className="text-indigo-600 dark:text-indigo-400 font-bold">{curSubMapelList.join(' + ')}</span>
+                        Kolaborasi Tim: <span className="text-teal-600 dark:text-teal-400 font-bold">{curSubMapelList.join(' + ')}</span>
                       </div>
                     </div>
                   )}
@@ -3465,7 +3465,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     {getTipeBadge(soal.tipe_soal || soal.tipe)}
                                     {soal.sub_mapel && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800">
                                         {soal.sub_mapel}
                                       </span>
                                     )}
@@ -3562,7 +3562,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                               <span className="text-xs font-mono font-bold text-slate-400">#{(bankSoalPage - 1) * itemsPerPage + idx + 1}</span>
                               {getTipeBadge(soal.tipe_soal || soal.tipe)}
                               {soal.sub_mapel && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800">
                                   {soal.sub_mapel}
                                 </span>
                               )}
@@ -3771,7 +3771,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                     <div>
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px] text-purple-500">menu_book</span>
+                        <span className="material-symbols-outlined text-[16px] text-cyan-500">menu_book</span>
                         Mata Pelajaran
                       </label>
                       <select
@@ -4108,7 +4108,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                     <div>
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px] text-purple-500">menu_book</span>
+                        <span className="material-symbols-outlined text-[16px] text-cyan-500">menu_book</span>
                         Mata Pelajaran
                       </label>
                       <select
@@ -4673,7 +4673,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
                     <div>
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px] text-purple-500">menu_book</span>
+                        <span className="material-symbols-outlined text-[16px] text-cyan-500">menu_book</span>
                         Mata Pelajaran
                       </label>
                       <select
@@ -4812,7 +4812,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                           </button>
                           <button
                             onClick={() => openAnalisisSoal(j.id_jadwal, j.id_mapel)}
-                            className="py-2 px-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 hover:bg-purple-100 font-bold text-xs transition-colors flex items-center justify-center gap-1 min-h-[44px]"
+                            className="py-2 px-3 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-300 hover:bg-cyan-100 font-bold text-xs transition-colors flex items-center justify-center gap-1 min-h-[44px]"
                             title="Analisis Butir Soal"
                           >
                             <span className="material-symbols-outlined text-[16px]">analytics</span>
@@ -4986,7 +4986,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                   </button>
                   <button
                     onClick={() => openAnalisisSoal(selectedHasilJadwal.id_jadwal, selectedHasilJadwal.id_mapel)}
-                    className="px-3 py-2 bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300 hover:bg-purple-100 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 min-h-[44px]"
+                    className="px-3 py-2 bg-cyan-50 text-cyan-600 dark:bg-cyan-950/40 dark:text-cyan-300 hover:bg-cyan-100 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 min-h-[44px]"
                   >
                     <span className="material-symbols-outlined text-[16px]">analytics</span>
                     <span>Analisis Butir</span>
@@ -5275,7 +5275,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                   className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-all min-h-[36px] active:scale-95 ${
                                     (s.nilai_uraian === null || s.nilai_uraian === undefined)
                                       ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
-                                      : 'bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300'
+                                      : 'bg-cyan-50 text-cyan-600 hover:bg-cyan-100 dark:bg-cyan-950/40 dark:text-cyan-300'
                                   }`}
                                   title={(s.nilai_uraian === null || s.nilai_uraian === undefined) ? 'Koreksi jawaban uraian siswa ini' : 'Periksa kembali nilai uraian'}
                                 >
@@ -5753,7 +5753,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     {splitCompoundTargets(jadwalForm.target_kelas).map((cls, idx) => (
                       <span
                         key={idx}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800"
                       >
                         <span>{cls}</span>
                         <button

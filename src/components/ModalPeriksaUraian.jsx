@@ -92,8 +92,8 @@ const ModalPeriksaUraian = ({ isOpen, logUjian, jawabanUraian = [], onClose, onS
                 onClick={() => setSelectedSubFilter(sm)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all min-h-[30px] ${
                   selectedSubFilter === sm
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200/50 dark:border-indigo-800/50'
+                    ? 'bg-cyan-600 text-white shadow-xs'
+                    : 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 border border-cyan-200/50 dark:border-cyan-800/50'
                 }`}
               >
                 {sm} ({jawabanUraian.filter(j => j.sub_mapel === sm).length})
@@ -117,7 +117,7 @@ const ModalPeriksaUraian = ({ isOpen, logUjian, jawabanUraian = [], onClose, onS
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200">Soal {idx + 1}</span>
                       {j.sub_mapel && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border border-cyan-200/80 dark:border-cyan-800">
                           {j.sub_mapel}
                         </span>
                       )}

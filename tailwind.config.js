@@ -8,6 +8,20 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Crisp Studio Neutral Scale (Alabaster Light -> True Obsidian Dark)
+        slate: {
+          50: '#f8f8f6',
+          100: '#f1f1ee',
+          200: '#e4e4df',
+          300: '#d1d1ca',
+          400: '#9a9a94',
+          500: '#6e6e68',
+          600: '#4b4b47',
+          700: '#272a30',
+          800: '#16181d',
+          900: '#0d0e11',
+          950: '#08090b',
+        },
         // Core Primary Emerald / Mint System
         primary: {
           DEFAULT: 'rgb(var(--color-primary-500) / <alpha-value>)',
@@ -84,25 +98,25 @@ export default {
           'on-container': '#075985',
         },
 
-        // Surface & Outline Compatibility Tokens (Addressing M3 & Legacy Classes)
+        // Surface & Outline Semantic Tokens (Auto-adapts to Light & Dark via CSS variables)
         surface: {
-          DEFAULT: '#ffffff',
-          dim: '#f8fafc', // slate-50
-          variant: '#f1f5f9', // slate-100
-          container: '#f8fafc',
-          'container-low': '#ffffff',
-          'container-high': '#f1f5f9',
-          'container-highest': '#e2e8f0', // slate-200
+          DEFAULT: 'rgb(var(--surface-card) / <alpha-value>)',
+          dim: 'rgb(var(--surface-canvas) / <alpha-value>)',
+          variant: 'rgb(var(--surface-subtle) / <alpha-value>)',
+          container: 'rgb(var(--surface-canvas) / <alpha-value>)',
+          'container-low': 'rgb(var(--surface-card) / <alpha-value>)',
+          'container-high': 'rgb(var(--surface-subtle) / <alpha-value>)',
+          'container-highest': 'rgb(var(--border-default) / <alpha-value>)',
         },
         'on-surface': {
-          DEFAULT: '#0f172a', // slate-900
-          variant: '#64748b', // slate-500
-          muted: '#94a3b8',   // slate-400
+          DEFAULT: 'rgb(var(--ink-primary) / <alpha-value>)',
+          variant: 'rgb(var(--ink-secondary) / <alpha-value>)',
+          muted: 'rgb(var(--ink-muted) / <alpha-value>)',
         },
         outline: {
-          DEFAULT: '#cbd5e1', // slate-300
-          variant: '#e2e8f0', // slate-200
-          dim: '#f1f5f9',     // slate-100
+          DEFAULT: 'rgb(var(--border-strong) / <alpha-value>)',
+          variant: 'rgb(var(--border-default) / <alpha-value>)',
+          dim: 'rgb(var(--surface-subtle) / <alpha-value>)',
         },
       },
       fontFamily: {

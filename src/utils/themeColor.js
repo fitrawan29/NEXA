@@ -8,12 +8,12 @@
  */
 
 export const THEME_COLORS = {
-  dark: '#0f172a',       // Tailwind slate-900 (dark mode background & dark sticky headers)
-  emerald: '#10b981',    // Brand Emerald 500 (Login header, Siswa mobile header, PWA manifest)
+  dark: '#0d0e11',       // Studio Obsidian (dark mode background & dark sticky headers)
+  emerald: '#059669',    // Deep Studio Emerald (Login header, Siswa mobile header, PWA manifest)
   white: '#ffffff',      // Pure White (GuruView, AdminView, ExamRoom light headers)
-  guru: '#f59e0b',       // Brand Amber (Guru login header)
-  admin: '#3b82f6',      // Brand Blue (Admin login header)
-  super_admin: '#8b5cf6',// Brand Purple (Super Admin header)
+  guru: '#d97706',       // Warm Editorial Ochre (Guru login header)
+  admin: '#2563eb',      // Crisp Studio Cobalt (Admin login header)
+  super_admin: '#0e7490',// Executive Petrol Cyan (Super Admin header)
 };
 
 /**
@@ -30,7 +30,7 @@ export const THEME_COLORS = {
 export function getStatusBarColor(state = {}) {
   const safeState = state || {};
 
-  // Dark mode always takes precedence: match app dark background/header (#0f172a)
+  // Dark mode always takes precedence: match app dark background/header (#0d0e11)
   if (safeState.isDarkMode) {
     return THEME_COLORS.dark;
   }

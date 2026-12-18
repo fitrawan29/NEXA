@@ -573,7 +573,7 @@ import { fetchAPI } from '../api.js';
             )}
             <div className="p-6 border-t dark:border-slate-700 flex justify-end gap-4">
               <button onClick={onClose} className="px-6 py-2 rounded-lg font-bold bg-white-variant text-slate-800 hover:bg-white-variant/80">Batal</button>
-              <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-gradient-to-r from-primary to-secondary text-on-primary text-on-primary hover:from-primary/90 hover:to-secondary/90">Simpan Soal</button>
+              <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-primary hover:bg-primary-600 text-on-primary transition-colors">Simpan Soal</button>
             </div>
           </div>
         </div>
