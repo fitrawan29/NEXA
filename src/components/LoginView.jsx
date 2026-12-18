@@ -74,114 +74,260 @@ function prefersReducedMotion() {
 }
 
 /**
- * Bespoke role-specific inline SVG vector for the role-switch splash animation.
- * 0 KB network / 0 Supabase Storage egress; uses GPU-composited stroke-dashoffset.
+ * Bespoke character-based inline SVG vectors for each role's splash animation:
+ * - siswa: Seorang Siswa (student with collar, tie & exam book)
+ * - guru: Seorang Guru (teacher with glasses, formal collar & teaching board/pointer)
+ * - admin: Seorang Teknisi (technician with headset, polo collar & gear/wrench badge)
+ * - super_admin: Seorang Manager (executive manager with suit, tie & leadership star/chart)
+ * 0 KB network / 0 Supabase Storage egress; GPU-composited stroke-dashoffset.
  */
 function RoleSplashVector({ role, accent }) {
   if (role === 'siswa') {
+    // Seorang Siswa: karakter pelajar berseragam, dasi sekolah & buku ujian
     return (
-      <svg viewBox="0 0 96 96" className="w-20 h-20" fill="none" aria-hidden="true">
-        <circle cx="48" cy="48" r="40" stroke={accent} strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="4 4" />
+      <svg viewBox="0 0 100 100" className="w-24 h-24" fill="none" aria-hidden="true">
+        <circle cx="50" cy="50" r="44" stroke={accent} strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+        {/* Topi / rambut pelajar */}
         <path
-          d="M48 20L18 34L48 48L78 34L48 20Z"
+          d="M34 34C34 24.5 41 19 50 19C59 19 66 24.5 66 34"
+          fill={accent}
+          fillOpacity="0.14"
           stroke={accent}
-          strokeWidth="2.8"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          className="role-splash-stroke"
+        />
+        <path
+          d="M35 31C41 28 49 27.5 55 30C59 31.5 63 31.5 65 30.5"
+          stroke={accent}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          className="role-splash-stroke"
+        />
+        {/* Wajah */}
+        <circle
+          cx="50"
+          cy="37"
+          r="12"
+          stroke={accent}
+          strokeWidth="2.4"
+          className="role-splash-stroke"
+        />
+        <circle cx="46" cy="36.5" r="1.4" fill={accent} />
+        <circle cx="54" cy="36.5" r="1.4" fill={accent} />
+        <path d="M46.5 41.5C48 43.2 52 43.2 53.5 41.5" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+        {/* Bahu & seragam sekolah */}
+        <path
+          d="M24 80C25.5 63 35.5 55 50 55C64.5 55 74.5 63 76 80"
+          fill={accent}
+          fillOpacity="0.1"
+          stroke={accent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="role-splash-stroke"
+        />
+        {/* Kerah & dasi siswa */}
+        <path
+          d="M42 56L50 64L58 56"
+          stroke={accent}
+          strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
           className="role-splash-stroke"
         />
         <path
-          d="M28 40V58C28 63 37 68 48 68C59 68 68 63 68 58V40"
+          d="M50 64L48 75L50 78L52 75L50 64Z"
+          fill={accent}
+          fillOpacity="0.3"
           stroke={accent}
-          strokeWidth="2.6"
-          strokeLinecap="round"
+          strokeWidth="1.8"
           strokeLinejoin="round"
-          className="role-splash-stroke"
         />
-        <path
-          d="M74 37V57"
+        {/* Buku / lembar ujian kecil di sisi kanan */}
+        <rect
+          x="63"
+          y="61"
+          width="17"
+          height="19"
+          rx="3"
+          fill={accent}
+          fillOpacity="0.18"
           stroke={accent}
-          strokeWidth="2.6"
-          strokeLinecap="round"
+          strokeWidth="2.2"
           className="role-splash-stroke"
         />
-        <circle cx="74" cy="60" r="3" fill={accent} />
-        <path
-          d="M40 55L45.5 60.5L56.5 49.5"
-          stroke={accent}
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="role-splash-stroke"
-        />
+        <path d="M67 67H76M67 72H74" stroke={accent} strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     );
   }
 
   if (role === 'guru') {
+    // Seorang Guru: karakter pendidik berkacamata dengan buku ajar & papan tulis
     return (
-      <svg viewBox="0 0 96 96" className="w-20 h-20" fill="none" aria-hidden="true">
-        <circle cx="48" cy="48" r="40" stroke={accent} strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="4 4" />
-        <path
-          d="M22 28C22 25.8 23.8 24 26 24H41C44.9 24 48 27.1 48 31V68C48 65.2 45.8 63 43 63H26C23.8 63 22 61.2 22 59V28Z"
+      <svg viewBox="0 0 100 100" className="w-24 h-24" fill="none" aria-hidden="true">
+        <circle cx="50" cy="50" r="44" stroke={accent} strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+        {/* Papan tulis kecil di latar kanan atas */}
+        <rect
+          x="61"
+          y="20"
+          width="21"
+          height="15"
+          rx="2.5"
+          fill={accent}
+          fillOpacity="0.14"
           stroke={accent}
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          strokeWidth="2"
           className="role-splash-stroke"
         />
+        <path d="M65 25.5H77M65 30H73" stroke={accent} strokeWidth="1.7" strokeLinecap="round" />
+        {/* Kepala & rambut guru */}
         <path
-          d="M74 28C74 25.8 72.2 24 70 24H55C51.1 24 48 27.1 48 31V68C48 65.2 50.2 63 53 63H70C72.2 63 74 61.2 74 59V28Z"
+          d="M32 33C32.5 23 39 19 47 19C55 19 61 23.5 61.5 33"
+          fill={accent}
+          fillOpacity="0.14"
           stroke={accent}
-          strokeWidth="2.6"
+          strokeWidth="2.3"
           strokeLinecap="round"
-          strokeLinejoin="round"
           className="role-splash-stroke"
         />
-        <path d="M30 35H40M30 44H40M56 35H66M56 44H63" stroke={accent} strokeWidth="2.4" strokeLinecap="round" className="role-splash-stroke" />
-        <circle cx="64" cy="53" r="4" fill={accent} fillOpacity="0.25" stroke={accent} strokeWidth="2" />
+        <circle cx="47" cy="37" r="12" stroke={accent} strokeWidth="2.4" className="role-splash-stroke" />
+        {/* Kacamata pendidik */}
+        <rect x="38.5" y="33.5" width="7" height="5.5" rx="2" stroke={accent} strokeWidth="1.9" />
+        <rect x="48.5" y="33.5" width="7" height="5.5" rx="2" stroke={accent} strokeWidth="1.9" />
+        <path d="M45.5 36.2H48.5" stroke={accent} strokeWidth="1.8" />
+        <path d="M43.5 42.5C45.2 44 48.8 44 50.5 42.5" stroke={accent} strokeWidth="1.9" strokeLinecap="round" />
+        {/* Bahu & busana rapi guru */}
+        <path
+          d="M21 80C22.5 63.5 32.5 55.5 47 55.5C61.5 55.5 71 63.5 72.5 80"
+          fill={accent}
+          fillOpacity="0.1"
+          stroke={accent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="role-splash-stroke"
+        />
+        {/* Kerah & buku terbuka */}
+        <path
+          d="M39 56.5L47 64.5L55 56.5"
+          stroke={accent}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Pointer mengajar ke arah papan */}
+        <path d="M64 60L75 39" stroke={accent} strokeWidth="2.2" strokeLinecap="round" className="role-splash-stroke" />
+        <circle cx="75.5" cy="38.5" r="2" fill={accent} />
       </svg>
     );
   }
 
   if (role === 'admin') {
+    // Seorang Teknisi: karakter teknisi ber-headset, topi/helm ringan & ikon roda gigi / kunci
     return (
-      <svg viewBox="0 0 96 96" className="w-20 h-20" fill="none" aria-hidden="true">
-        <circle cx="48" cy="48" r="40" stroke={accent} strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="4 4" />
-        <rect
-          x="22"
-          y="24"
-          width="52"
-          height="48"
-          rx="10"
+      <svg viewBox="0 0 100 100" className="w-24 h-24" fill="none" aria-hidden="true">
+        <circle cx="50" cy="50" r="44" stroke={accent} strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+        {/* Band headset teknisi */}
+        <path
+          d="M32 37V33C32 23 39.5 18 49 18C58.5 18 66 23 66 33V37"
           stroke={accent}
-          strokeWidth="2.6"
+          strokeWidth="2.5"
+          strokeLinecap="round"
           className="role-splash-stroke"
         />
-        <path d="M22 38H74" stroke={accent} strokeWidth="2.4" className="role-splash-stroke" />
-        <circle cx="31" cy="31" r="2.2" fill={accent} />
-        <circle cx="39" cy="31" r="2.2" fill={accent} fillOpacity="0.6" />
-        <rect x="30" y="46" width="14" height="16" rx="3" stroke={accent} strokeWidth="2.2" className="role-splash-stroke" />
-        <path d="M51 49H66M51 56H62M51 62H58" stroke={accent} strokeWidth="2.4" strokeLinecap="round" className="role-splash-stroke" />
+        <rect x="29" y="34" width="5" height="9" rx="2.2" fill={accent} fillOpacity="0.3" stroke={accent} strokeWidth="1.8" />
+        <rect x="64" y="34" width="5" height="9" rx="2.2" fill={accent} fillOpacity="0.3" stroke={accent} strokeWidth="1.8" />
+        {/* Mic headset */}
+        <path d="M65 42C63 46.5 58 47.5 54 47" stroke={accent} strokeWidth="1.8" strokeLinecap="round" />
+        {/* Kepala teknisi */}
+        <circle cx="49" cy="37" r="11.5" stroke={accent} strokeWidth="2.4" className="role-splash-stroke" />
+        <circle cx="45" cy="36.5" r="1.4" fill={accent} />
+        <circle cx="53" cy="36.5" r="1.4" fill={accent} />
+        <path d="M46 41.5C47.5 42.8 50.5 42.8 52 41.5" stroke={accent} strokeWidth="1.9" strokeLinecap="round" />
+        {/* Bahu & seragam kerja teknisi */}
+        <path
+          d="M22 80C23.5 63.5 34 55.5 49 55.5C63.5 55.5 73 63.5 74.5 80"
+          fill={accent}
+          fillOpacity="0.1"
+          stroke={accent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="role-splash-stroke"
+        />
+        {/* Kerah & badge teknisi */}
+        <path d="M42 56L49 63L56 56" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Roda gigi (gear) teknis di kanan bawah */}
+        <g transform="translate(72, 69)">
+          <circle r="8.5" fill={accent} fillOpacity="0.18" stroke={accent} strokeWidth="2" />
+          <circle r="3.2" stroke={accent} strokeWidth="1.9" />
+          <path
+            d="M0 -11V-8.5M0 8.5V11M-11 0H-8.5M8.5 0H11M-7.8 -7.8L-6 -6M6 6L7.8 7.8M7.8 -7.8L6 -6M-6 6L-7.8 7.8"
+            stroke={accent}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </g>
       </svg>
     );
   }
 
+  // super_admin -> Seorang Manager: karakter eksekutif berjas, dasi & lencana bintang/grafik
   return (
-    <svg viewBox="0 0 96 96" className="w-20 h-20" fill="none" aria-hidden="true">
-      <circle cx="48" cy="48" r="40" stroke={accent} strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="4 4" />
+    <svg viewBox="0 0 100 100" className="w-24 h-24" fill="none" aria-hidden="true">
+      <circle cx="50" cy="50" r="44" stroke={accent} strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+      {/* Rambut rapi eksekutif */}
       <path
-        d="M48 18L72 28V47C72 62 61.5 72.8 48 78C34.5 72.8 24 62 24 47V28L48 18Z"
+        d="M36 33C36 23.5 41.5 18.5 49.5 18.5C57.5 18.5 63 23.5 63 33"
+        fill={accent}
+        fillOpacity="0.16"
         stroke={accent}
-        strokeWidth="2.6"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        className="role-splash-stroke"
+      />
+      <path d="M37 29.5C43 26 52 26.5 61.5 29" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+      {/* Kepala */}
+      <circle cx="49.5" cy="36.5" r="11.5" stroke={accent} strokeWidth="2.4" className="role-splash-stroke" />
+      <circle cx="45.5" cy="36" r="1.4" fill={accent} />
+      <circle cx="53.5" cy="36" r="1.4" fill={accent} />
+      <path d="M46 41C47.8 42.5 51.2 42.5 53 41" stroke={accent} strokeWidth="1.9" strokeLinecap="round" />
+      {/* Jas eksekutif (blazer & kerah lapel) */}
+      <path
+        d="M22 80C23.5 63 34 55 49.5 55C65 55 75.5 63 77 80"
+        fill={accent}
+        fillOpacity="0.12"
+        stroke={accent}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        className="role-splash-stroke"
+      />
+      {/* Lapel jas */}
+      <path
+        d="M38.5 56.5L44.5 72L49.5 65L54.5 72L60.5 56.5"
+        stroke={accent}
+        strokeWidth="2.1"
+        strokeLinecap="round"
         strokeLinejoin="round"
         className="role-splash-stroke"
       />
-      <circle cx="48" cy="44" r="7" stroke={accent} strokeWidth="2.4" className="role-splash-stroke" />
-      <path d="M36 61C38.5 55.5 42.8 53 48 53C53.2 53 57.5 55.5 60 61" stroke={accent} strokeWidth="2.4" strokeLinecap="round" className="role-splash-stroke" />
-      <circle cx="48" cy="18" r="3" fill={accent} />
-      <circle cx="72" cy="28" r="2.5" fill={accent} />
-      <circle cx="24" cy="28" r="2.5" fill={accent} />
+      {/* Dasi eksekutif */}
+      <path
+        d="M49.5 57L47.5 64L49.5 76L51.5 64L49.5 57Z"
+        fill={accent}
+        fillOpacity="0.35"
+        stroke={accent}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      {/* Lencana bintang kepemimpinan (manager) di kanan atas */}
+      <path
+        d="M74 22L76 26.5L81 27L77.2 30.2L78.3 35L74 32.5L69.7 35L70.8 30.2L67 27L72 26.5L74 22Z"
+        fill={accent}
+        fillOpacity="0.25"
+        stroke={accent}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        className="role-splash-stroke"
+      />
     </svg>
   );
 }
@@ -204,11 +350,11 @@ function RoleSwitchSplash({ splash }) {
       <div className="role-splash-card relative flex flex-col items-center text-center px-7 py-6 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-700/80 shadow-2xl max-w-[270px] w-full">
         <div className="relative flex items-center justify-center mb-3">
           <span
-            className="role-splash-ring absolute w-24 h-24 rounded-full border-2"
+            className="role-splash-ring absolute w-28 h-28 rounded-full border-2"
             style={{ borderColor: meta.accent }}
           />
           <div
-            className="w-24 h-24 rounded-2xl flex items-center justify-center"
+            className="w-28 h-28 rounded-2xl flex items-center justify-center"
             style={{ backgroundColor: meta.accentSoft }}
           >
             <RoleSplashVector role={meta.val} accent={meta.accent} />
