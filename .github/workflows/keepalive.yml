@@ -1,8 +1,8 @@
-name: Supabase Keepalive
+name: Supabase Keepalive (Multi-Database)
 
 on:
   schedule:
-    # Runs every 3 days at 00:00 UTC to prevent Supabase project auto-pausing after 7 days of inactivity
+    # Runs every 3 days at 00:00 UTC to prevent Supabase Free Tier auto-pausing after 7 days of inactivity
     - cron: '0 0 */3 * *'
   workflow_dispatch:
 
@@ -13,22 +13,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ping Supabase REST API (Prevent 7-day Auto-Pause)
+      - name: Ping All Supabase REST APIs (Prevent 7-day Auto-Pause)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_URL_1: ${{ secrets.SUPABASE_URL_1 }}
+          SUPABASE_ANON_KEY_1: ${{ secrets.SUPABASE_ANON_KEY_1 }}
+          SUPABASE_URL_2: ${{ secrets.SUPABASE_URL_2 }}
+          SUPABASE_ANON_KEY_2: ${{ secrets.SUPABASE_ANON_KEY_2 }}
+          SUPABASE_URL_3: ${{ secrets.SUPABASE_URL_3 }}
+          SUPABASE_ANON_KEY_3: ${{ secrets.SUPABASE_ANON_KEY_3 }}
+          SUPABASE_URL_4: ${{ secrets.SUPABASE_URL_4 }}
+          SUPABASE_ANON_KEY_4: ${{ secrets.SUPABASE_ANON_KEY_4 }}
         run: |
-          CLEAN_SB_URL="$(echo "$SUPABASE_URL" | tr -d '[:space:]' | tr -d '"'\'' | sed 's:/*$::')"
-          CLEAN_SB_KEY="$(echo "$SUPABASE_ANON_KEY" | tr -d '[:space:]' | tr -d '"'\'')"
-          if [ -n "$CLEAN_SB_URL" ] && [ -n "$CLEAN_SB_KEY" ]; then
-            echo "Sending keepalive GET request to Supabase REST API..."
-            curl -fsSL -m 30 \
-              -H "apikey: $CLEAN_SB_KEY" \
-              -H "Authorization: Bearer $CLEAN_SB_KEY" \
-              "$CLEAN_SB_URL/rest/v1/sekolah?select=npsn&limit=1" > /dev/null
-            echo "Supabase keepalive ping completed."
+          ping_supabase() {
+            local LABEL="$1"
+            local RAW_URL="$2"
+            local RAW_KEY="$3"
+            local CLEAN_URL="$(echo "$RAW_URL" | tr -d '[:space:]' | tr -d '"'\'' | sed 's:/*$::')"
+            local CLEAN_KEY="$(echo "$RAW_KEY" | tr -d '[:space:]' | tr -d '"'\'')"
+            if [ -n "$CLEAN_URL" ] && [ -n "$CLEAN_KEY" ]; then
+              echo "[$LABEL] Sending keepalive GET request to Supabase REST API..."
+              curl -fsSL -m 30 \
+                -H "apikey: $CLEAN_KEY" \
+                -H "Authorization: Bearer $CLEAN_KEY" \
+                "$CLEAN_URL/rest/v1/sekolah?select=npsn&limit=1" > /dev/null
+              echo "[$LABEL] Keepalive OK."
+              return 0
+            fi
+            return 1
+          }
+
+          PINGED=0
+          ping_supabase "Default DB" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" && PINGED=$((PINGED + 1)) || true
+          ping_supabase "Database 1" "$SUPABASE_URL_1" "$SUPABASE_ANON_KEY_1" && PINGED=$((PINGED + 1)) || true
+          ping_supabase "Database 2" "$SUPABASE_URL_2" "$SUPABASE_ANON_KEY_2" && PINGED=$((PINGED + 1)) || true
+          ping_supabase "Database 3" "$SUPABASE_URL_3" "$SUPABASE_ANON_KEY_3" && PINGED=$((PINGED + 1)) || true
+          ping_supabase "Database 4" "$SUPABASE_URL_4" "$SUPABASE_ANON_KEY_4" && PINGED=$((PINGED + 1)) || true
+
+          if [ "$PINGED" -eq 0 ]; then
+            echo "::warning::Tidak ada secret SUPABASE_URL_1..3 / SUPABASE_ANON_KEY_1..3 yang terkonfigurasi."
           else
-            echo "::warning::SUPABASE_URL or SUPABASE_ANON_KEY secret is not configured. Add both in GitHub Repository Secrets to prevent Free Tier 7-day auto-pause."
+            echo "Total $PINGED database Supabase berhasil di-ping."
           fi
 
       - name: Ping deployed Vercel app
@@ -48,5 +74,4 @@ jobs:
             echo "Keepalive ping completed."
           else
             echo "::warning::VERCEL_APP_URL secret is not configured or empty."
-            echo "Warning: VERCEL_APP_URL secret is not configured or empty."
           fi

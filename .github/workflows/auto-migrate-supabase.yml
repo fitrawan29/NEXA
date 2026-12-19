@@ -1,0 +1,49 @@
+name: Auto-Migrate Multi-Database Supabase
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/*.sql'
+      - 'scripts/run-migrations.sh'
+      - '.github/workflows/auto-migrate-supabase.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-auto-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate ${{ matrix.db.label }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+          - label: 'Database 1'
+            secret_name: 'SUPABASE_DB_URL_1'
+          - label: 'Database 2'
+            secret_name: 'SUPABASE_DB_URL_2'
+          - label: 'Database 3'
+            secret_name: 'SUPABASE_DB_URL_3'
+          - label: 'Database 4 (Opsional)'
+            secret_name: 'SUPABASE_DB_URL_4'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run pending SQL migrations
+        env:
+          TARGET_DB_URL: ${{ secrets[matrix.db.secret_name] }}
+        run: |
+          if [ -z "$TARGET_DB_URL" ]; then
+            echo "[${{ matrix.db.label }}] Secret ${{ matrix.db.secret_name }} belum diisi — dilewati."
+            exit 0
+          fi
+          command -v psql >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          sed -i 's/\r$//' scripts/run-migrations.sh
+          chmod +x scripts/run-migrations.sh
+          ./scripts/run-migrations.sh "${{ matrix.db.label }}" "$TARGET_DB_URL" "supabase/migrations"
