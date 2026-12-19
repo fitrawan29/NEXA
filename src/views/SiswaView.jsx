@@ -16,6 +16,7 @@ import {
 } from '../components/UI.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
 import SimulasiUjianModal from '../components/SimulasiUjianModal.jsx';
+import { SeasonalBanner } from '../components/SeasonalMotifs.jsx';
 
 /**
  * Calm countdown component: formatted time without aggressive flashing
@@ -726,6 +727,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         {/* ============================================================ */}
         {activeTab === 'beranda' && (
           <div className="space-y-8 animate-fade-in-up">
+            <SeasonalBanner isDarkMode={isDarkMode} />
             
             {/* Quick KPI Stat Banner */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">

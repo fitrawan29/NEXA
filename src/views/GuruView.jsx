@@ -24,6 +24,7 @@ import {
 import { compressImageFile } from '../utils/imageHelper.js';
 import { normalizeTipeSoal } from '../utils/nexaBundle.js';
 import { syncScheduleTime } from '../utils/scheduleTime.js';
+import { SeasonalBanner } from '../components/SeasonalMotifs.jsx';
 
 const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIsDarkMode }) => {
   const api = (action, p = {}) => {
@@ -2094,6 +2095,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           {/* ================= TAB 1: DASHBOARD ================= */}
           {activeTab === 'dashboard' && (
             <div className="space-y-3.5 sm:space-y-4 animate-fade-in-up">
+              <SeasonalBanner isDarkMode={isDarkMode} />
               {/* Compact 3-Column Metric Cards */}
               <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
                 <div

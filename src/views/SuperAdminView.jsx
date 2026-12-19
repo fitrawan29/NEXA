@@ -1,6 +1,7 @@
 import { fetchAPI } from '../api.js';
 import { useState, useEffect } from 'react';
 import { PasswordInput } from '../components/UI.jsx';
+import { SeasonalBanner } from '../components/SeasonalMotifs.jsx';
     const SuperAdminView = ({ user, onLogout, showMessage, isDarkMode, setIsDarkMode }) => {
       const [activeTab, setActiveTab] = useState('analytics');
       const [dataSekolah, setDataSekolah] = useState([]);
@@ -229,6 +230,9 @@ import { PasswordInput } from '../components/UI.jsx';
               
               {activeTab === 'analytics' && (
                 <div className="px-6 mt-6 animate-fade-in-up">
+                  <div className="mb-4">
+                    <SeasonalBanner isDarkMode={isDarkMode} />
+                  </div>
                   <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg mb-4">Dasbor Statistik</h3>
                   <p className="text-sm text-slate-500 mb-6">Ringkasan statistik dari seluruh sekolah yang terdaftar di sistem.</p>
                   

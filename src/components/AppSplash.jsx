@@ -1,5 +1,7 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import nexaLogo from '../assets/screen_3_logo.png';
+import { getActiveSeasonalEvent } from '../utils/seasonalTheme';
+import { SeasonalSplashOrnament, SeasonalEventPill } from './SeasonalMotifs';
 
 const ROLE_NODES = [
   { label: 'Siswa', color: '#059669', darkColor: '#10b981', cx: 64, cy: 10 },
@@ -21,6 +23,14 @@ const CBT_PILLARS = [
  */
 const AppSplash = ({ onFinish, isDarkMode = false }) => {
   const [exiting, setExiting] = useState(false);
+  const seasonalEvent = useMemo(() => getActiveSeasonalEvent(), []);
+  const splashAccent = seasonalEvent
+    ? isDarkMode
+      ? seasonalEvent.accentDark
+      : seasonalEvent.accentLight
+    : isDarkMode
+    ? '#10b981'
+    : '#059669';
 
   const triggerExit = useCallback(() => {
     setExiting((prev) => {
@@ -91,9 +101,7 @@ const AppSplash = ({ onFinish, isDarkMode = false }) => {
         aria-hidden="true"
         className="pointer-events-none absolute w-72 h-72 rounded-full blur-3xl opacity-20 dark:opacity-15"
         style={{
-          background: isDarkMode
-            ? 'radial-gradient(circle, #10b981 0%, transparent 70%)'
-            : 'radial-gradient(circle, #059669 0%, transparent 70%)',
+          background: `radial-gradient(circle, ${splashAccent} 0%, transparent 70%)`,
         }}
       />
 
@@ -101,6 +109,7 @@ const AppSplash = ({ onFinish, isDarkMode = false }) => {
       <div className="relative z-10 flex flex-col items-center text-center max-w-sm w-full">
         {/* Orbital 4-Role Academic Emblem + Official Logo */}
         <div className="relative w-32 h-32 flex items-center justify-center mb-6">
+          <SeasonalSplashOrnament event={seasonalEvent} isDarkMode={isDarkMode} />
           <svg
             viewBox="0 0 128 128"
             fill="none"
@@ -121,7 +130,7 @@ const AppSplash = ({ onFinish, isDarkMode = false }) => {
               cx="64"
               cy="64"
               r="54"
-              stroke={isDarkMode ? '#10b981' : '#059669'}
+              stroke={splashAccent}
               strokeWidth="1.75"
               strokeLinecap="round"
               transform="rotate(-90 64 64)"
@@ -184,11 +193,17 @@ const AppSplash = ({ onFinish, isDarkMode = false }) => {
         </div>
 
         <p
-          className="app-splash-text text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 tracking-wide mb-6"
+          className="app-splash-text text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 tracking-wide mb-4"
           style={{ animationDelay: '220ms' }}
         >
           The Future of Smart Education
         </p>
+
+        {seasonalEvent && (
+          <div className="app-splash-text mb-5 max-w-full" style={{ animationDelay: '280ms' }}>
+            <SeasonalEventPill event={seasonalEvent} isDarkMode={isDarkMode} />
+          </div>
+        )}
 
         {/* 3 CBT Identity Pillars */}
         <div
@@ -210,7 +225,10 @@ const AppSplash = ({ onFinish, isDarkMode = false }) => {
 
         {/* Precision Linear Progress Bar */}
         <div className="w-48 h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mb-3">
-          <div className="h-full rounded-full bg-primary app-splash-progress" />
+          <div
+            className="h-full rounded-full bg-primary app-splash-progress"
+            style={seasonalEvent ? { backgroundColor: splashAccent } : undefined}
+          />
         </div>
 
         <span className="text-[10px] font-semibold tracking-wider uppercase text-slate-400 dark:text-slate-500">

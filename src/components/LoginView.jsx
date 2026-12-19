@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import nexaLogo from '../assets/screen_3_logo.png';
+import { getActiveSeasonalEvent } from '../utils/seasonalTheme';
+import { SeasonalLoginBackdrop, SeasonalEventPill } from './SeasonalMotifs';
 
 const LOGIN_ROLES = [
   {
@@ -599,6 +601,7 @@ const LoginView = ({
   }, [schoolIdentity.logoUrl]);
 
   const activeRoleMeta = LOGIN_ROLES.find((r) => r.val === loginRole);
+  const seasonalEvent = useMemo(() => getActiveSeasonalEvent(), []);
 
   const renderSchoolSelect = (nameAttr) => (
     <div className="flex flex-col gap-1.5 min-w-0">
@@ -1038,6 +1041,7 @@ const LoginView = ({
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-primary/10 blur-3xl transition-colors duration-500"
         />
+        <SeasonalLoginBackdrop event={seasonalEvent} variant="desktop" />
 
         {/* Top Brand Row */}
         <div className="relative z-10 flex items-center justify-between gap-4 login-enter-up">
@@ -1081,6 +1085,12 @@ const LoginView = ({
             <span className="w-6 h-[2px] bg-primary rounded-full transition-colors duration-300" />
             {schoolIdentity.hasSchool ? 'Identitas Satuan Pendidikan' : 'Portal Ujian Terpadu'}
           </div>
+
+          {seasonalEvent && (
+            <div className="mb-4">
+              <SeasonalEventPill event={seasonalEvent} onDarkSurface />
+            </div>
+          )}
 
           <div className="flex items-start gap-4 xl:gap-5">
             <div className="shrink-0">
@@ -1190,6 +1200,7 @@ const LoginView = ({
          ======================================================================== */}
       <header className="lg:hidden relative overflow-hidden bg-primary dark:bg-slate-900 text-white px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-12 sm:pb-14 rounded-b-[28px] sm:rounded-b-[36px] shadow-sm dark:border-b dark:border-slate-800 transition-colors duration-300">
         <LoginHeaderVectorBackdrop />
+        <SeasonalLoginBackdrop event={seasonalEvent} variant="mobile" />
 
         <div className="relative z-10 w-full max-w-md sm:max-w-xl md:max-w-2xl mx-auto">
           {/* Top Utility Strip */}
@@ -1231,6 +1242,11 @@ const LoginView = ({
           </div>
 
           {/* School Identity Banner */}
+          {seasonalEvent && (
+            <div className="mb-2.5">
+              <SeasonalEventPill event={seasonalEvent} onDarkSurface className="text-[11px] py-1 px-2.5" />
+            </div>
+          )}
           <div className="flex items-center gap-3.5 sm:gap-4 bg-white/12 dark:bg-slate-800/80 border border-white/15 dark:border-slate-700/80 rounded-2xl p-3 sm:p-4 backdrop-blur-xs">
             {schoolIdentity.logoUrl && !logoLoadError ? (
               <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-white p-1.5 shrink-0 flex items-center justify-center shadow-sm">

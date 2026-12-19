@@ -23,6 +23,7 @@ import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
 import { syncScheduleTime } from '../utils/scheduleTime.js';
+import { SeasonalBanner } from '../components/SeasonalMotifs.jsx';
 
 const isUniversalAlloc = (alloc) => {
   if (!alloc) return true;
@@ -4090,6 +4091,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
           {/* ================= TAB 1: DASHBOARD ================= */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6 animate-fade-in-up">
+              <SeasonalBanner isDarkMode={isDarkMode} />
               {/* Header Title */}
               <div>
                 <h3 className="font-black text-slate-800 dark:text-slate-100 text-lg sm:text-xl">Ringkasan Statistik Sekolah</h3>

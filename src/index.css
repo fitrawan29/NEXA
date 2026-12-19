@@ -607,6 +607,34 @@
   animation: appSplashExit 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes seasonalOrnamentEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes seasonalFloatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.seasonal-ornament-enter {
+  animation: seasonalOrnamentEnter 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.seasonal-float-gentle {
+  animation: seasonalFloatGentle 8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-vector-flow,
   .login-float-slow,
@@ -624,6 +652,8 @@
   .app-splash-text,
   .app-splash-progress,
   .app-splash-exit,
+  .seasonal-ornament-enter,
+  .seasonal-float-gentle,
   .animate-role-grid,
   .animate-role-in {
     animation: none !important;
