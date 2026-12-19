@@ -1108,6 +1108,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         {[
           { id: 'beranda', label: 'Beranda', icon: 'home' },
           { id: 'jadwal', label: 'Jadwal', icon: 'event_note' },
+          { id: 'pengumuman', label: 'Info', icon: 'campaign' },
           { id: 'nilai', label: 'Nilai', icon: 'grade' },
           { id: 'akun', label: 'Akun', icon: 'person' },
         ].map((tab) => {

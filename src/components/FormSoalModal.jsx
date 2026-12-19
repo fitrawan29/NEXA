@@ -36,6 +36,7 @@ import { fetchAPI } from '../api.js';
       const [idNarasi, setIdNarasi] = useState(data && data.id_narasi ? data.id_narasi : (savedDraft.idNarasi || ''));
       const [gambar, setGambar] = useState(data ? data.gambar : null);
       const [bobot, setBobot] = useState(data ? data.bobot : (savedDraft.bobot || 1));
+      const [pembahasan, setPembahasan] = useState(data ? (data.pembahasan || '') : (savedDraft.pembahasan || ''));
       const [uploadingDrive, setUploadingDrive] = useState(false);
       const [driveStatus, setDriveStatus] = useState(null);
       const [previewMode, setPreviewMode] = useState('edit'); // 'edit' | 'desktop' | 'mobile'
@@ -266,7 +267,8 @@ import { fetchAPI } from '../api.js';
           id_narasi: idNarasi,
           gambar: gambar,
           bobot: bobot,
-          sub_mapel: subMapel || null
+          sub_mapel: subMapel || null,
+          pembahasan: pembahasan?.trim() ? pembahasan.trim() : null
         };
 
         if (tipe === 'PG') {
@@ -355,6 +357,17 @@ import { fetchAPI } from '../api.js';
                     <div className="grid grid-cols-2 gap-2 pt-2">
                       {['Benar', 'Salah'].map(v => (
                         <div key={v} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center text-sm font-semibold">{v}</div>
+                      ))}
+                    </div>
+                  )}
+                  {tipe === 'JODOH' && (
+                    <div className="space-y-2 pt-2">
+                      {premis.filter(Boolean).map((p, i) => (
+                        <div key={i} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-sm">
+                          <span className="font-semibold flex-1">{p}</span>
+                          <span className="text-slate-400">&rarr;</span>
+                          <span className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs text-slate-500 dark:text-slate-300">Pilih pasangan...</span>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -570,10 +583,22 @@ import { fetchAPI } from '../api.js';
                 </div>
               )}
 
+              {/* PEMBAHASAN (OPSIONAL) */}
+              <div>
+                <label className="block text-sm font-bold mb-1">Pembahasan Soal (Opsional)</label>
+                <textarea
+                  rows={2}
+                  value={pembahasan}
+                  onChange={(e) => setPembahasan(e.target.value)}
+                  placeholder="Tuliskan ringkasan pembahasan atau alasan kunci jawaban..."
+                  className="w-full p-2.5 border rounded-lg bg-white dark:bg-slate-900 dark:border-slate-700 text-xs sm:text-sm"
+                />
+              </div>
+
             </div>
             )}
             <div className="p-6 border-t dark:border-slate-700 flex justify-end gap-4">
-              <button onClick={onClose} className="px-6 py-2 rounded-lg font-bold bg-white-variant text-slate-800 hover:bg-white-variant/80">Batal</button>
+              <button onClick={onClose} className="px-6 py-2 rounded-lg font-bold bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Batal</button>
               <button onClick={handleSave} className="px-6 py-2 rounded-lg font-bold bg-primary hover:bg-primary-600 text-on-primary transition-colors">Simpan Soal</button>
             </div>
           </div>

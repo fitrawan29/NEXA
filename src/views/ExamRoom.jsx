@@ -989,7 +989,7 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
               </div>
               <input 
                 type="radio" 
-                className="hidden" 
+                className="sr-only" 
                 name={s.id_soal} 
                 value={op} 
                 checked={isSelected}
@@ -1034,7 +1034,7 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
               </div>
               <input 
                 type="checkbox" 
-                className="hidden" 
+                className="sr-only" 
                 value={op} 
                 checked={isChecked}
                 disabled={isTimeExpired}

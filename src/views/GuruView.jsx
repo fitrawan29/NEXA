@@ -4211,7 +4211,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     Analisis Butir Soal &amp; Komparasi Respon Siswa
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Evaluasi psikometrik tingkat kesukaran ($P$), daya pembeda ($D$), dan peninjauan detail perbandingan respon siswa vs kunci jawaban
+                    Evaluasi psikometrik tingkat kesukaran (P), daya pembeda (D), dan peninjauan detail perbandingan respon siswa vs kunci jawaban
                   </p>
                 </div>
 

@@ -13,6 +13,7 @@ export function computeClientItemAnalysis(soalList = [], siswaList = [], jawaban
     let benar = 0;
     let salah = 0;
     let kosong = 0;
+    const distractorCounts = {};
 
     for (const s of (siswaList || [])) {
       const logAnswers = (jawabanByLog && jawabanByLog[s.id_log]) || {};
@@ -28,6 +29,9 @@ export function computeClientItemAnalysis(soalList = [], siswaList = [], jawaban
       if (isEmpty) {
         kosong += 1;
       } else {
+        const keyStr = typeof rawVal === 'string' ? rawVal.trim() : JSON.stringify(rawVal);
+        if (keyStr) distractorCounts[keyStr] = (distractorCounts[keyStr] || 0) + 1;
+
         const isCorrect =
           String(q.tipe_soal || '').toUpperCase() === 'URAIAN'
             ? Boolean(ans?.is_correct) || Number(ans?.skor_diperoleh) > 0
@@ -44,6 +48,14 @@ export function computeClientItemAnalysis(soalList = [], siswaList = [], jawaban
       .replace(/\s+/g, ' ')
       .trim();
 
+    const distractorDistribution = Object.entries(distractorCounts)
+      .map(([pilihan, jumlah]) => ({
+        pilihan,
+        jumlah,
+        persen: totalPeserta > 0 ? Math.round((jumlah / totalPeserta) * 100) : 0
+      }))
+      .sort((a, b) => b.jumlah - a.jumlah);
+
     return {
       id_soal: q.id_soal,
       nomor_soal: q.nomor_soal ?? index + 1,
@@ -54,7 +66,8 @@ export function computeClientItemAnalysis(soalList = [], siswaList = [], jawaban
       salah,
       kosong,
       pctBenar,
-      kategori
+      kategori,
+      distractorDistribution
     };
   });
 
