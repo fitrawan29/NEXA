@@ -1,5 +1,72 @@
-import { useState, useEffect, useMemo } from 'react';
-import { getActiveSeasonalEvent } from '../utils/seasonalTheme';
+import { useState, useEffect } from 'react';
+import { getActiveSeasonalEvent, getMsUntilNextWibMidnight } from '../utils/seasonalTheme';
+
+/**
+ * Automatically resolves and keeps the active SKB/seasonal event in sync
+ * across WIB (00:00:01) midnight transitions and tab refocuses.
+ * Zero polling, zero network calls, zero Supabase footprint.
+ */
+export function useActiveSeasonalEvent(explicitEvent) {
+  const [autoEvent, setAutoEvent] = useState(() =>
+    explicitEvent !== undefined ? explicitEvent : getActiveSeasonalEvent()
+  );
+
+  useEffect(() => {
+    if (explicitEvent !== undefined) {
+      setAutoEvent(explicitEvent);
+      return;
+    }
+
+    let timerId = null;
+
+    const refresh = () => {
+      const next = getActiveSeasonalEvent();
+      setAutoEvent((prev) => {
+        if (prev?.id === next?.id && prev?.activeDate === next?.activeDate && prev?.isPreview === next?.isPreview) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
+    const scheduleMidnightSwitch = () => {
+      if (timerId) clearTimeout(timerId);
+      const delay = Math.min(Math.max(getMsUntilNextWibMidnight(), 1000), 24 * 60 * 60 * 1000 + 2000);
+      timerId = setTimeout(() => {
+        refresh();
+        scheduleMidnightSwitch();
+      }, delay);
+    };
+
+    refresh();
+    scheduleMidnightSwitch();
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('popstate', refresh);
+    }
+
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('popstate', refresh);
+      }
+    };
+  }, [explicitEvent]);
+
+  return explicitEvent !== undefined ? explicitEvent : autoEvent;
+}
 
 /**
  * Lightweight inline SVG seasonal motifs & UI accents for NEXA CBT.
@@ -216,10 +283,7 @@ export function SeasonalEventPill({ event, isDarkMode = false, onDarkSurface = f
  * Persists dismissal per event in sessionStorage (0 DB / 0 network).
  */
 export function SeasonalBanner({ event, isDarkMode = false }) {
-  const resolvedEvent = useMemo(
-    () => (event !== undefined ? event : getActiveSeasonalEvent()),
-    [event]
-  );
+  const resolvedEvent = useActiveSeasonalEvent(event);
   const storageKey = resolvedEvent ? `nexa_seasonal_dismissed_${resolvedEvent.id}` : '';
   const [dismissed, setDismissed] = useState(() => {
     if (!storageKey || typeof sessionStorage === 'undefined') return false;

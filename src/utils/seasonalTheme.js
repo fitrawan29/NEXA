@@ -478,6 +478,106 @@ export function getWibDateString(inputDate) {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Returns milliseconds remaining until the next 00:00:01 WIB (UTC+7) boundary.
+ * Used for a single lightweight setTimeout so UI auto-switches at midnight without polling.
+ *
+ * @param {Date} [nowDate]
+ * @returns {number}
+ */
+export function getMsUntilNextWibMidnight(nowDate = new Date()) {
+  const nowMs = nowDate instanceof Date && !Number.isNaN(nowDate.getTime()) ? nowDate.getTime() : Date.now();
+  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const wibTimeOfDayMs = (((nowMs + WIB_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS;
+  return DAY_MS - wibTimeOfDayMs + 1000;
+}
+
+const COVERED_SKB_YEARS = new Set([2026, 2027]);
+
+function getCalendarMonthDay(dateObj, calendar) {
+  try {
+    const parts = new Intl.DateTimeFormat(`en-u-ca-${calendar}`, {
+      timeZone: 'Asia/Jakarta',
+      month: 'numeric',
+      day: 'numeric',
+    }).formatToParts(dateObj);
+    const month = Number(parts.find((p) => p.type === 'month')?.value);
+    const day = Number(parts.find((p) => p.type === 'day')?.value);
+    if (Number.isFinite(month) && Number.isFinite(day)) {
+      return { month, day };
+    }
+  } catch (_) {}
+  return null;
+}
+
+function getEasterUtcDate(year) {
+  // Anonymous Gregorian algorithm (Meeus/Jones/Butcher)
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+}
+
+function formatUtcYmd(d) {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getAutoMovableCandidates(ymd) {
+  const year = Number(ymd.slice(0, 4));
+  if (!Number.isFinite(year) || COVERED_SKB_YEARS.has(year)) return [];
+
+  const noonWib = new Date(`${ymd}T12:00:00+07:00`);
+  if (Number.isNaN(noonWib.getTime())) return [];
+
+  const found = [];
+
+  // Native Islamic (Hijri) calendar fallback
+  const hijri = getCalendarMonthDay(noonWib, 'islamic-umalqura');
+  if (hijri) {
+    if (hijri.month === 1 && hijri.day === 1) found.push({ id: 'tahun_baru_islam', isPeak: true });
+    if (hijri.month === 3 && hijri.day === 12) found.push({ id: 'maulid', isPeak: true });
+    if (hijri.month === 7 && hijri.day === 27) found.push({ id: 'isra_mikraj', isPeak: true });
+    if (hijri.month === 10 && (hijri.day === 1 || hijri.day === 2)) found.push({ id: 'idul_fitri', isPeak: true });
+    if (hijri.month === 12 && hijri.day === 10) found.push({ id: 'idul_adha', isPeak: true });
+  }
+
+  // Native Chinese Lunar calendar fallback (Imlek)
+  const chinese = getCalendarMonthDay(noonWib, 'chinese');
+  if (chinese && chinese.month === 1 && chinese.day === 1) {
+    found.push({ id: 'imlek', isPeak: true });
+  }
+
+  // Gregorian Computus fallback (Good Friday, Easter, Ascension Day)
+  const easter = getEasterUtcDate(year);
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const goodFridayYmd = formatUtcYmd(new Date(easter.getTime() - 2 * DAY_MS));
+  const easterYmd = formatUtcYmd(easter);
+  const ascensionYmd = formatUtcYmd(new Date(easter.getTime() + 39 * DAY_MS));
+  if (ymd === goodFridayYmd || ymd === easterYmd) {
+    found.push({ id: 'paskah', isPeak: true });
+  }
+  if (ymd === ascensionYmd) {
+    found.push({ id: 'kenaikan', isPeak: true });
+  }
+
+  return found;
+}
+
 function isInAnnualWindow(mmdd, start, end) {
   if (start <= end) {
     return mmdd >= start && mmdd <= end;
@@ -558,6 +658,16 @@ export function getActiveSeasonalEvent(options = {}) {
         score: theme.priority + (isPeak ? 100 : 0),
       });
     }
+  }
+
+  // Automatic multi-year fallback for movable holidays outside explicit SKB 2026-2027 table
+  for (const auto of getAutoMovableCandidates(ymd)) {
+    const theme = SEASONAL_THEMES[auto.id];
+    if (!theme) continue;
+    candidates.push({
+      theme,
+      score: theme.priority + (auto.isPeak ? 100 : 0),
+    });
   }
 
   if (candidates.length === 0) return null;

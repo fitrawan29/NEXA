@@ -6,6 +6,7 @@ import {
   SEASONAL_THEMES,
   getActiveSeasonalEvent,
   getWibDateString,
+  getMsUntilNextWibMidnight,
 } from '../src/utils/seasonalTheme.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -133,7 +134,8 @@ test('Zero Supabase footprint and ExamRoom strict freeze', () => {
     ['seasonalTheme.js', themeSrc],
     ['SeasonalMotifs.jsx', motifsSrc],
   ]) {
-    assert.ok(!/supabase/i.test(content.replace(/Zero Supabase[\s\S]*?\*\//g, '').replace(/0 Supabase[^\n]*/g, '')), `${label} must not reference Supabase runtime`);
+    const codeWithoutComments = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.ok(!/supabase/i.test(codeWithoutComments), `${label} must not reference Supabase runtime`);
     assert.ok(!/fetchAPI|\bfetch\s*\(/i.test(content), `${label} must not perform network/API calls`);
     assert.ok(!/from\s+['"].*api\.js['"]/.test(content), `${label} must not import api.js`);
   }
@@ -151,6 +153,25 @@ test('All seasonal themes have complete light/dark tokens and no violet/purple h
     const serialized = JSON.stringify(t);
     assert.ok(!forbidden.test(serialized), `${id} contains forbidden violet/purple hue`);
   }
+});
+
+// 9. Automatic multi-year fallback (2028+) without manual annual updates
+test('Automatic multi-year fallback resolves 2028+ movable & fixed holidays natively', () => {
+  assert.equal(getActiveSeasonalEvent({ date: '2028-01-26', search: '' })?.id, 'imlek');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-02-26', search: '' })?.id, 'idul_fitri');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-04-14', search: '' })?.id, 'paskah');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-04-16', search: '' })?.id, 'paskah');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-05-25', search: '' })?.id, 'tahun_baru_islam');
+  assert.equal(getActiveSeasonalEvent({ date: '2029-05-10', search: '' })?.id, 'kenaikan');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-08-17', search: '' })?.id, 'kemerdekaan');
+  assert.equal(getActiveSeasonalEvent({ date: '2028-12-25', search: '' })?.id, 'natal');
+});
+
+// 10. WIB midnight auto-switch delay calculation
+test('getMsUntilNextWibMidnight calculates exact ms to 00:00:01 WIB', () => {
+  // 2026-08-16T16:59:00Z == 2026-08-16 23:59:00 WIB -> 61s (61000ms) until 00:00:01 WIB
+  const ms = getMsUntilNextWibMidnight(new Date('2026-08-16T16:59:00Z'));
+  assert.equal(ms, 61000);
 });
 
 console.log(`\nALL ${passed} SEASONAL THEME TESTS PASSED.`);

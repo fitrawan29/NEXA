@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import nexaLogo from '../assets/screen_3_logo.png';
-import { getActiveSeasonalEvent } from '../utils/seasonalTheme';
-import { SeasonalLoginBackdrop, SeasonalEventPill } from './SeasonalMotifs';
+import { SeasonalLoginBackdrop, SeasonalEventPill, useActiveSeasonalEvent } from './SeasonalMotifs';
 
 const LOGIN_ROLES = [
   {
@@ -601,7 +600,7 @@ const LoginView = ({
   }, [schoolIdentity.logoUrl]);
 
   const activeRoleMeta = LOGIN_ROLES.find((r) => r.val === loginRole);
-  const seasonalEvent = useMemo(() => getActiveSeasonalEvent(), []);
+  const seasonalEvent = useActiveSeasonalEvent();
 
   const renderSchoolSelect = (nameAttr) => (
     <div className="flex flex-col gap-1.5 min-w-0">

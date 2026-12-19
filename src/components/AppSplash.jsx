@@ -1,7 +1,6 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import nexaLogo from '../assets/screen_3_logo.png';
-import { getActiveSeasonalEvent } from '../utils/seasonalTheme';
-import { SeasonalSplashOrnament, SeasonalEventPill } from './SeasonalMotifs';
+import { SeasonalSplashOrnament, SeasonalEventPill, useActiveSeasonalEvent } from './SeasonalMotifs';
 
 const ROLE_NODES = [
   { label: 'Siswa', color: '#059669', darkColor: '#10b981', cx: 64, cy: 10 },
@@ -23,7 +22,7 @@ const CBT_PILLARS = [
  */
 const AppSplash = ({ onFinish, isDarkMode = false }) => {
   const [exiting, setExiting] = useState(false);
-  const seasonalEvent = useMemo(() => getActiveSeasonalEvent(), []);
+  const seasonalEvent = useActiveSeasonalEvent();
   const splashAccent = seasonalEvent
     ? isDarkMode
       ? seasonalEvent.accentDark
