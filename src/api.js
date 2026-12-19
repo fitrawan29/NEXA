@@ -2521,6 +2521,117 @@ export { supabaseClient };
             return { status: 'success', message: 'Blokir berhasil dibuka.' };
           }
 
+          case 'perpanjang_waktu_ujian': {
+            const extraMin = Math.max(1, Math.min(180, parseInt(payload.extra_minutes, 10) || 10));
+            try {
+              const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('perpanjang_waktu_ujian', {
+                p_id_jadwal: payload.id_jadwal,
+                p_npsn: payload.npsn,
+                p_extra_minutes: extraMin
+              });
+              if (!rpcErr && rpcRes && rpcRes.status) return rpcRes;
+            } catch (_) {}
+
+            const { data: jRow, error: jErr } = await supabaseClient
+              .from('jadwal')
+              .select('waktu_selesai, durasi_menit')
+              .eq('id_jadwal', payload.id_jadwal)
+              .eq('npsn', payload.npsn)
+              .maybeSingle();
+            if (jErr || !jRow) return { status: 'error', message: 'Jadwal ujian tidak ditemukan.' };
+
+            const baseEnd = jRow.waktu_selesai ? new Date(jRow.waktu_selesai) : await getTrueNow();
+            const newEndIso = new Date(baseEnd.getTime() + extraMin * 60000).toISOString();
+            const newDurasi = (Number(jRow.durasi_menit) || 60) + extraMin;
+            const { error: updErr } = await supabaseClient
+              .from('jadwal')
+              .update({ waktu_selesai: newEndIso, durasi_menit: newDurasi })
+              .eq('id_jadwal', payload.id_jadwal)
+              .eq('npsn', payload.npsn);
+            if (updErr) return { status: 'error', message: updErr.message };
+            return { status: 'success', message: `Waktu ujian berhasil diperpanjang +${extraMin} menit.`, waktu_selesai: newEndIso, durasi_menit: newDurasi };
+          }
+
+          case 'paksa_selesai_ujian': {
+            if (!payload.id_log) return { status: 'error', message: 'ID Log peserta wajib disertakan.' };
+            try {
+              const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('paksa_selesai_ujian', {
+                p_id_log: payload.id_log,
+                p_npsn: payload.npsn
+              });
+              if (!rpcErr && rpcRes && rpcRes.status) return rpcRes;
+            } catch (_) {}
+
+            const nowTrue = await getTrueNow();
+            const { error: updErr } = await supabaseClient
+              .from('log_ujian')
+              .update({ status_ujian: 'SELESAI', waktu_selesai: nowTrue.toISOString() })
+              .eq('id_log', payload.id_log);
+            if (updErr) return { status: 'error', message: updErr.message };
+            return { status: 'success', message: 'Sesi peserta berhasil dipaksa selesai.' };
+          }
+
+          case 'promote_kelas_massal': {
+            const fromAngkatan = String(payload.from_angkatan || '').trim();
+            const toAngkatan = String(payload.to_angkatan || '').trim();
+            const archiveLulus = Boolean(payload.archive_lulus);
+            if (!fromAngkatan) return { status: 'error', message: 'Tingkat asal wajib dipilih.' };
+            if (!archiveLulus && !toAngkatan) return { status: 'error', message: 'Tingkat tujuan wajib diisi.' };
+
+            try {
+              const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('promote_kelas_massal', {
+                p_npsn: payload.npsn,
+                p_from_angkatan: fromAngkatan,
+                p_to_angkatan: toAngkatan,
+                p_archive_lulus: archiveLulus
+              });
+              if (!rpcErr && rpcRes && rpcRes.status) return rpcRes;
+            } catch (_) {}
+
+            const targetAngkatan = archiveLulus ? 'ALUMNI' : toAngkatan;
+            const { data: siswaRows, error: sErr } = await supabaseClient
+              .from('siswa')
+              .select('id_siswa, angkatan, kelas_paralel')
+              .eq('npsn', payload.npsn);
+            if (sErr) return { status: 'error', message: sErr.message };
+
+            const matched = (siswaRows || []).filter(s => String(s.angkatan || '').trim().toUpperCase() === fromAngkatan.toUpperCase());
+            for (const s of matched) {
+              const newKelas = `${targetAngkatan} ${s.kelas_paralel || ''}`.trim();
+              await supabaseClient
+                .from('siswa')
+                .update({ angkatan: targetAngkatan, kelas: newKelas })
+                .eq('id_siswa', s.id_siswa);
+            }
+            return {
+              status: 'success',
+              updatedCount: matched.length,
+              message: archiveLulus
+                ? `${matched.length} siswa tingkat ${fromAngkatan} berhasil diarsipkan sebagai ALUMNI.`
+                : `${matched.length} siswa berhasil dinaikkan dari ${fromAngkatan} ke ${targetAngkatan}.`
+            };
+          }
+
+          case 'duplikat_soal': {
+            if (!payload.id_soal) return { status: 'error', message: 'ID Soal sumber wajib disertakan.' };
+            const { data: srcSoal, error: srcErr } = await supabaseClient
+              .from('soal_ujian')
+              .select('*')
+              .eq('id_soal', payload.id_soal)
+              .eq('npsn', payload.npsn)
+              .maybeSingle();
+            if (srcErr || !srcSoal) return { status: 'error', message: 'Soal sumber tidak ditemukan.' };
+
+            const targetMapel = payload.target_id_mapel || srcSoal.id_mapel;
+            const { id_soal: _oldId, created_at: _cAt, ...cloneFields } = srcSoal;
+            const newIdSoal = generateId('SOAL');
+            const { error: insErr } = await supabaseClient
+              .from('soal_ujian')
+              .insert([{ ...cloneFields, id_soal: newIdSoal, id_mapel: targetMapel }]);
+            if (insErr) return { status: 'error', message: insErr.message };
+            return { status: 'success', message: 'Soal berhasil diduplikasi.', id_soal: newIdSoal };
+          }
+
           // ================= SISWA =================
           case 'get_jadwal': {
               const { data: siswaData } = await supabaseClient
@@ -2541,8 +2652,11 @@ export { supabaseClient };
               const now = await getTrueNow();
               const processedJadwal = await processJadwalData(allJadwal || [], now);
 
-              // Filter schedules strictly matching student's class and religion requirement
+              // Filter schedules strictly matching student's class, religion, and optional remedial/susulan peserta_khusus
               const matchingJadwal = processedJadwal.filter(j => {
+                if (Array.isArray(j.peserta_khusus) && j.peserta_khusus.length > 0) {
+                  if (!j.peserta_khusus.map(String).includes(String(payload.id_siswa))) return false;
+                }
                 if (!isClassMatching(j.target_kelas, siswaData)) return false;
                 const mapelInfo = j.mata_pelajaran || j.nama_mapel || '';
                 return isReligionMatching(siswaData?.agama, mapelInfo);

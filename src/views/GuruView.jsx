@@ -4,6 +4,9 @@ import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import ModalPeriksaUraian from '../components/ModalPeriksaUraian.jsx';
 import SkemaPenilaianPanel from '../components/SkemaPenilaianPanel.jsx';
+import DokumenUjianPrint from '../components/DokumenUjianPrint.jsx';
+import { parseWordSoalFile } from '../utils/wordSoalParser.js';
+import { exportBankSoalToExcel } from '../utils/exportSoalExcel.js';
 import { computeClientItemAnalysis } from '../utils/itemAnalysis.js';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -179,6 +182,9 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
   const [formSoal, setFormSoal] = useState({ isOpen: false, data: null, id_mapel: '' });
   const [formNarasi, setFormNarasi] = useState({ isOpen: false, data: null });
   const [modalUraian, setModalUraian] = useState({ isOpen: false, logUjian: null, jawabanUraian: [] });
+  const [dokumenPrintModal, setDokumenPrintModal] = useState({ isOpen: false, mode: 'daftar_hadir', jadwal: null, peserta: [], soal: [] });
+  const [kkmValue, setKkmValue] = useState(75);
+  const wordSoalInputRef = useRef(null);
 
   // Evaluation & Results State
   const [filterMapelHasil, setFilterMapelHasil] = useState('ALL');
@@ -571,6 +577,84 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
         refreshMonitoringLogs(selectedMonitoringJadwal);
       }
     });
+  };
+
+  const handlePerpanjangWaktu = (extraMinutes = 10) => {
+    if (!selectedMonitoringJadwal) return;
+    setConfirmDialog({
+      isOpen: true,
+      type: 'info',
+      title: `Perpanjang Waktu Ujian (+${extraMinutes} Menit)`,
+      message: `Tambahkan waktu ${extraMinutes} menit untuk seluruh peserta pada jadwal ini? Timer siswa otomatis menyesuaikan.`,
+      icon: 'more_time',
+      actionText: `Tambah +${extraMinutes} Menit`,
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        const res = await api('perpanjang_waktu_ujian', { id_jadwal: selectedMonitoringJadwal, extra_minutes: extraMinutes });
+        setIsLoading(false);
+        if (res.status === 'success') {
+          if (showMessage) showMessage('Waktu Diperpanjang', res.message, 'success');
+          await logActivity('EXTEND_TIME', `Jadwal ${selectedMonitoringJadwal} (+${extraMinutes}m)`);
+          fetchData();
+        } else if (showMessage) {
+          showMessage('Gagal', res.message || 'Gagal memperpanjang waktu.', 'error');
+        }
+      }
+    });
+  };
+
+  const handlePaksaSelesai = (studentOrLog) => {
+    const idLog = typeof studentOrLog === 'object' ? studentOrLog.id_log : studentOrLog;
+    const nama = typeof studentOrLog === 'object' ? (studentOrLog.nama_lengkap || idLog) : idLog;
+    setConfirmDialog({
+      isOpen: true,
+      type: 'block',
+      title: 'Paksa Selesai Ujian',
+      message: `Paksa selesaikan sesi ujian atas nama ${nama}? Peserta tidak dapat melanjutkan pengerjaan setelah dipaksa selesai.`,
+      icon: 'stop_circle',
+      actionText: 'Paksa Selesai',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        const res = await api('paksa_selesai_ujian', { id_log: idLog });
+        setIsLoading(false);
+        if (res.status === 'success') {
+          if (showMessage) showMessage('Sesi Diselesaikan', res.message, 'success');
+          await logActivity('FORCE_FINISH', `Siswa Log (${idLog})`);
+          refreshMonitoringLogs(selectedMonitoringJadwal);
+        } else if (showMessage) {
+          showMessage('Gagal', res.message || 'Gagal memaksa selesai sesi.', 'error');
+        }
+      }
+    });
+  };
+
+  const handleImportWordSoal = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedMapel) return;
+    e.target.value = '';
+    setIsLoading(true);
+    try {
+      const parsed = await parseWordSoalFile(file);
+      if (!parsed.length) {
+        if (showMessage) showMessage('Kosong', 'Tidak ada butir soal terdeteksi pada file Word (.docx). Pastikan penomoran 1., 2., dst.', 'error');
+        return;
+      }
+      const bulkPayload = parsed.map(item => ({ ...item, id_mapel: selectedMapel, npsn: user.npsn }));
+      const res = await api('import_soal_bulk', bulkPayload);
+      if (res.status === 'success') {
+        if (showMessage) showMessage('Import Word Berhasil', `${parsed.length} soal berhasil diimpor dari Word (.docx).`, 'success');
+        const soalRes = await api('get_soal_by_mapel', { id_mapel: selectedMapel });
+        if (soalRes.status === 'success') setDataSoal(soalRes.data || []);
+      } else if (showMessage) {
+        showMessage('Gagal Import Word', res.message || 'Terjadi kesalahan saat menyimpan soal.', 'error');
+      }
+    } catch (err) {
+      if (showMessage) showMessage('Gagal Membaca Word', err.message || 'File .docx tidak valid.', 'error');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleResetSesiUjian = (studentOrLog) => {
@@ -1429,7 +1513,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
       'Nilai PG': Number(s.nilai_auto) || 0,
       'Nilai Uraian': Number(s.nilai_uraian) || 0,
       'Total Nilai': Number(s.total_nilai) || 0,
-      'Status': (Number(s.total_nilai) || 0) >= 75 ? 'Tuntas' : 'Remedial'
+      'Status': (Number(s.total_nilai) || 0) >= kkmValue ? 'Tuntas' : 'Remedial'
     }));
 
     const ws = XLSX.utils.json_to_sheet(exportRows);
@@ -1476,7 +1560,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           Number(s.nilai_auto) || 0,
           Number(s.nilai_uraian) || 0,
           total,
-          total >= 75 ? 'Tuntas' : 'Remedial'
+          total >= kkmValue ? 'Tuntas' : 'Remedial'
         ];
       });
       const wsMatrix = XLSX.utils.aoa_to_sheet([headerRow, kunciRow, ...studentMatrixRows]);
@@ -2800,6 +2884,34 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                     <span className="material-symbols-outlined text-[18px]">refresh</span>
                     <span>Segarkan Data</span>
                   </button>
+                  {selectedMonitoringJadwal && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handlePerpanjangWaktu(10)}
+                        className="h-10 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition-colors flex items-center gap-1 text-xs font-bold min-h-[44px]"
+                        title="Perpanjang waktu ujian +10 menit"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">more_time</span>
+                        <span className="hidden sm:inline">+10 Mnt</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDokumenPrintModal({
+                          isOpen: true,
+                          mode: 'daftar_hadir',
+                          jadwal: selectedMonitoringJadwalObj || null,
+                          peserta: dataLog || [],
+                          soal: []
+                        })}
+                        className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors flex items-center gap-1 text-xs font-bold min-h-[44px]"
+                        title="Cetak Daftar Hadir & Berita Acara"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">print</span>
+                        <span className="hidden sm:inline">Dokumen</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -3023,6 +3135,16 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                                       >
                                         Reset Sesi
                                       </button>
+                                      {p.status_ujian !== 'SELESAI' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePaksaSelesai(p)}
+                                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors"
+                                          title="Paksa Selesai Sesi Peserta"
+                                        >
+                                          Paksa Selesai
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -3241,6 +3363,41 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                       >
                         <span className="material-symbols-outlined text-[18px]">tune</span>
                         <span className="hidden sm:inline">Skema</span>
+                      </button>
+                      <input type="file" ref={wordSoalInputRef} onChange={handleImportWordSoal} accept=".docx" className="hidden" />
+                      <button
+                        type="button"
+                        onClick={() => exportBankSoalToExcel(dataSoal, dataMapel.find(m => m.id_mapel === selectedMapel)?.nama_mapel || selectedMapel)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors min-h-[44px]"
+                        title="Export Bank Soal ke Excel (.xlsx)"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">file_download</span>
+                        <span className="hidden sm:inline">Export</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDokumenPrintModal({
+                          isOpen: true,
+                          mode: 'naskah_soal',
+                          jadwal: { nama_mapel: dataMapel.find(m => m.id_mapel === selectedMapel)?.nama_mapel || selectedMapel },
+                          peserta: [],
+                          soal: dataSoal || []
+                        })}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors min-h-[44px]"
+                        title="Cetak Naskah Soal"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">print</span>
+                        <span className="hidden sm:inline">Cetak</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => !isSelectedMapelActive && wordSoalInputRef.current?.click()}
+                        disabled={isSelectedMapelActive}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed text-blue-700 dark:text-blue-300 transition-colors min-h-[44px]"
+                        title={isSelectedMapelActive ? 'Soal terkunci selama ujian berlangsung' : 'Import Soal dari Word (.docx)'}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">description</span>
+                        <span className="hidden sm:inline">Import Word</span>
                       </button>
                       <button
                         onClick={() => !isSelectedMapelActive && setFormNarasi({ isOpen: true, data: null })}
@@ -4939,7 +5096,8 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
         const rataNilai = totalPeserta > 0 ? (filteredSiswa.reduce((sum, s) => sum + (Number(s.total_nilai) || 0), 0) / totalPeserta).toFixed(1) : 0;
         const nilaiTertinggi = totalPeserta > 0 ? Math.max(...filteredSiswa.map(s => Number(s.total_nilai) || 0)) : 0;
         const nilaiTerendah = totalPeserta > 0 ? Math.min(...filteredSiswa.map(s => Number(s.total_nilai) || 0)) : 0;
-        const tuntasCount = filteredSiswa.filter(s => (Number(s.total_nilai) || 0) >= 75).length;
+        const tuntasCount = filteredSiswa.filter(s => (Number(s.total_nilai) || 0) >= kkmValue).length;
+        const remedialStudents = filteredSiswa.filter(s => (Number(s.total_nilai) || 0) < kkmValue);
         const persentaseTuntas = totalPeserta > 0 ? Math.round((tuntasCount / totalPeserta) * 100) : 0;
 
         const hasUraian = dataHasilSiswa.length > 0 && dataHasilSiswa[0].has_uraian !== undefined
@@ -4980,6 +5138,63 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700/70 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[44px]">
+                    <span>KKM:</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={kkmValue}
+                      onChange={(e) => setKkmValue(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                      className="w-12 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg py-0.5 text-xs font-extrabold"
+                    />
+                  </div>
+                  {remedialStudents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const remedialIds = remedialStudents.map(s => s.id_siswa).filter(Boolean);
+                        if (!remedialIds.length) return;
+                        setConfirmDialog({
+                          isOpen: true,
+                          type: 'info',
+                          title: `Buat Jadwal Remedial (${remedialIds.length} Siswa)`,
+                          message: `Buat jadwal ujian remedial khusus untuk ${remedialIds.length} siswa dengan nilai di bawah KKM (${kkmValue})? Hanya siswa tersebut yang dapat melihat jadwal ini.`,
+                          icon: 'event_repeat',
+                          actionText: 'Buat Jadwal Remedial',
+                          onConfirm: async () => {
+                            setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                            const nowDate = await getTrueNow();
+                            const startIso = new Date(nowDate.getTime() + 15 * 60000).toISOString();
+                            const durasi = Number(selectedHasilJadwal.durasi_menit) || 60;
+                            const endIso = new Date(nowDate.getTime() + (15 + durasi) * 60000).toISOString();
+                            const res = await api('create_jadwal', {
+                              id_mapel: selectedHasilJadwal.id_mapel,
+                              id_guru: guruId,
+                              target_kelas: selectedHasilJadwal.target_kelas || 'Semua',
+                              waktu_mulai: startIso,
+                              waktu_selesai: endIso,
+                              durasi_menit: durasi,
+                              durasi_token_menit: Number(selectedHasilJadwal.durasi_token_menit) || 15,
+                              batas_pelanggaran: Number(selectedHasilJadwal.batas_pelanggaran) || 3,
+                              peserta_khusus: remedialIds
+                            });
+                            if (res.status === 'success') {
+                              if (showMessage) showMessage('Jadwal Remedial Dibuat', `Jadwal remedial khusus ${remedialIds.length} siswa berhasil dibuat (mulai 15 menit lagi).`, 'success');
+                              fetchData();
+                            } else if (showMessage) {
+                              showMessage('Gagal', res.message || 'Gagal membuat jadwal remedial.', 'error');
+                            }
+                          }
+                        });
+                      }}
+                      className="px-3 py-2 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 hover:bg-amber-100 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 min-h-[44px]"
+                      title="Buat jadwal remedial khusus siswa di bawah KKM"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">event_repeat</span>
+                      <span>Remedial ({remedialStudents.length})</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => exportHasilToExcel(selectedHasilJadwal, filteredSiswa, filterHasilParalelDetail, sortHasilSiswa)}
                     className="px-3.5 py-2 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 min-h-[44px]"
@@ -5224,7 +5439,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
                         {filteredSiswa.map((s, idx) => {
                           const total = Number(s.total_nilai) || 0;
-                          const isLulus = total >= 75;
+                          const isLulus = total >= kkmValue;
                           return (
                             <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
                               <td className="p-3.5 text-center font-bold text-slate-400 whitespace-nowrap">
@@ -5443,7 +5658,7 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
                             {filteredSiswa.map((s, idx) => {
                               const logAnswers = rekapJawabanData.jawaban_by_log[s.id_log] || {};
                               const total = Number(s.total_nilai) || 0;
-                              const isLulus = total >= 75;
+                              const isLulus = total >= kkmValue;
                               return (
                                 <tr key={s.id_log || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-750/50 transition-colors">
                                   <td className="hidden sm:table-cell p-2 text-center font-bold text-slate-400 sticky left-0 bg-white dark:bg-slate-800 z-10 border-b border-r border-slate-100 dark:border-slate-700">
@@ -5895,6 +6110,17 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           </div>
         </div>
       )}
+
+      <DokumenUjianPrint
+        isOpen={dokumenPrintModal.isOpen}
+        onClose={() => setDokumenPrintModal({ isOpen: false, mode: 'daftar_hadir', jadwal: null, peserta: [], soal: [] })}
+        mode={dokumenPrintModal.mode}
+        schoolName={user?.nama_sekolah || 'SEKOLAH'}
+        npsn={user?.npsn || ''}
+        jadwal={dokumenPrintModal.jadwal}
+        pesertaList={dokumenPrintModal.peserta}
+        soalList={dokumenPrintModal.soal}
+      />
 
       {renderConfirmDialog()}
     </div>

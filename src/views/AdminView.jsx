@@ -19,9 +19,12 @@ import {
 } from '../components/UI.jsx';
 import SkemaPenilaianPanel from '../components/SkemaPenilaianPanel.jsx';
 import KartuUjianPrint from '../components/KartuUjianPrint.jsx';
+import DokumenUjianPrint from '../components/DokumenUjianPrint.jsx';
 import FormSoalModal from '../components/FormSoalModal.jsx';
 import FormNarasiModal from '../components/FormNarasiModal.jsx';
 import { compressImageFile } from '../utils/imageHelper.js';
+import { parseWordSoalFile } from '../utils/wordSoalParser.js';
+import { exportBankSoalToExcel } from '../utils/exportSoalExcel.js';
 import { syncScheduleTime } from '../utils/scheduleTime.js';
 import { SeasonalBanner } from '../components/SeasonalMotifs.jsx';
 
@@ -174,6 +177,9 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
   });
   const [isPrintKartuActive, setIsPrintKartuActive] = useState(false);
   const [printKartuPayload, setPrintKartuPayload] = useState(null);
+  const [dokumenPrintModal, setDokumenPrintModal] = useState({ isOpen: false, mode: 'daftar_hadir', jadwal: null, peserta: [], soal: [] });
+  const [promoteModal, setPromoteModal] = useState({ isOpen: false, from_angkatan: '', to_angkatan: '', archive_lulus: false, isSubmitting: false });
+  const wordSoalInputRef = useRef(null);
 
   // Sorting State
   const [sortConfigSiswa, setSortConfigSiswa] = useState({ key: 'nama_lengkap', direction: 'asc' });
@@ -1309,6 +1315,102 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         fetchData('monitoring');
       }
     });
+  };
+
+  const handlePerpanjangWaktu = (extraMinutes = 10) => {
+    if (!selectedJadwal) return;
+    setConfirmDialog({
+      isOpen: true,
+      type: 'info',
+      title: `Perpanjang Waktu Ujian (+${extraMinutes} Menit)`,
+      message: `Tambahkan waktu ${extraMinutes} menit untuk seluruh peserta pada jadwal ini? Timer siswa akan otomatis diperbarui pada sinkronisasi berikutnya.`,
+      icon: 'more_time',
+      actionText: `Tambah +${extraMinutes} Menit`,
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        const res = await api('perpanjang_waktu_ujian', { id_jadwal: selectedJadwal, extra_minutes: extraMinutes });
+        setIsLoading(false);
+        if (res.status === 'success') {
+          if (showMessage) showMessage('Waktu Diperpanjang', res.message, 'success');
+          await api('create_audit_log', { username: user.username, role: 'admin', action: 'EXTEND_TIME', target: `Jadwal ${selectedJadwal} (+${extraMinutes}m)` });
+          fetchData('monitoring');
+        } else if (showMessage) {
+          showMessage('Gagal', res.message || 'Gagal memperpanjang waktu.', 'error');
+        }
+      }
+    });
+  };
+
+  const handlePaksaSelesai = (studentOrLog) => {
+    const idLog = typeof studentOrLog === 'object' ? studentOrLog.id_log : studentOrLog;
+    const nama = typeof studentOrLog === 'object' ? (studentOrLog.nama_lengkap || idLog) : idLog;
+    setConfirmDialog({
+      isOpen: true,
+      type: 'block',
+      title: 'Paksa Selesai Ujian',
+      message: `Paksa selesaikan sesi ujian atas nama ${nama}? Peserta tidak dapat melanjutkan pengerjaan setelah dipaksa selesai.`,
+      icon: 'stop_circle',
+      actionText: 'Paksa Selesai',
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        setIsLoading(true);
+        const res = await api('paksa_selesai_ujian', { id_log: idLog });
+        setIsLoading(false);
+        if (res.status === 'success') {
+          if (showMessage) showMessage('Sesi Diselesaikan', res.message, 'success');
+          await api('create_audit_log', { username: user.username, role: 'admin', action: 'FORCE_FINISH', target: `Siswa Log (${idLog})` });
+          refreshMonitoringLogs(selectedJadwal);
+        } else if (showMessage) {
+          showMessage('Gagal', res.message || 'Gagal memaksa selesai sesi.', 'error');
+        }
+      }
+    });
+  };
+
+  const handlePromoteKelasSubmit = async (e) => {
+    e.preventDefault();
+    setPromoteModal(prev => ({ ...prev, isSubmitting: true }));
+    const res = await api('promote_kelas_massal', {
+      from_angkatan: promoteModal.from_angkatan,
+      to_angkatan: promoteModal.to_angkatan,
+      archive_lulus: promoteModal.archive_lulus
+    });
+    setPromoteModal(prev => ({ ...prev, isSubmitting: false }));
+    if (res.status === 'success') {
+      setPromoteModal({ isOpen: false, from_angkatan: '', to_angkatan: '', archive_lulus: false, isSubmitting: false });
+      if (showMessage) showMessage('Berhasil', res.message, 'success');
+      fetchData('kelas');
+    } else if (showMessage) {
+      showMessage('Gagal', res.message || 'Gagal memproses kenaikan kelas.', 'error');
+    }
+  };
+
+  const handleImportWordSoal = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedMapel) return;
+    e.target.value = '';
+    setIsSoalLoading(true);
+    try {
+      const parsed = await parseWordSoalFile(file);
+      if (!parsed.length) {
+        if (showMessage) showMessage('Kosong', 'Tidak ada butir soal terdeteksi pada file Word (.docx). Pastikan penomoran menggunakan 1., 2., dst.', 'error');
+        return;
+      }
+      const bulkPayload = parsed.map(item => ({ ...item, id_mapel: selectedMapel, npsn: user.npsn }));
+      const res = await api('import_soal_bulk', bulkPayload);
+      if (res.status === 'success') {
+        if (showMessage) showMessage('Import Word Berhasil', `${parsed.length} soal berhasil diimpor dari Word (.docx).`, 'success');
+        const soalRes = await api('get_soal_by_mapel', { id_mapel: selectedMapel });
+        if (soalRes.status === 'success') setDataSoal(soalRes.data || []);
+      } else if (showMessage) {
+        showMessage('Gagal Import Word', res.message || 'Terjadi kesalahan saat menyimpan soal.', 'error');
+      }
+    } catch (err) {
+      if (showMessage) showMessage('Gagal Membaca Word', err.message || 'File .docx tidak valid.', 'error');
+    } finally {
+      setIsSoalLoading(false);
+    }
   };
 
   const handleResetSesiUjian = (studentOrLog) => {
@@ -5582,6 +5684,34 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                     <span className="material-symbols-outlined text-[18px]">refresh</span>
                     <span>Segarkan Data</span>
                   </button>
+                  {selectedJadwal && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handlePerpanjangWaktu(10)}
+                        className="h-10 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition-colors flex items-center gap-1 text-xs font-bold min-h-[44px]"
+                        title="Perpanjang waktu ujian +10 menit untuk jadwal ini"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">more_time</span>
+                        <span className="hidden sm:inline">+10 Mnt</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDokumenPrintModal({
+                          isOpen: true,
+                          mode: 'daftar_hadir',
+                          jadwal: dataJadwal.find(j => j.id_jadwal === selectedJadwal) || null,
+                          peserta: dataLog || [],
+                          soal: []
+                        })}
+                        className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors flex items-center gap-1 text-xs font-bold min-h-[44px]"
+                        title="Cetak Daftar Hadir & Berita Acara"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">print</span>
+                        <span className="hidden sm:inline">Dokumen</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -5801,6 +5931,15 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                                       >
                                         Reset Sesi
                                       </button>
+                                      {p.status_ujian !== 'SELESAI' && (
+                                        <button
+                                          onClick={() => handlePaksaSelesai(p)}
+                                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors"
+                                          title="Paksa Selesai Sesi Peserta"
+                                        >
+                                          Paksa Selesai
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -5896,6 +6035,14 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                               >
                                 Reset Sesi
                               </button>
+                              {p.status_ujian !== 'SELESAI' && (
+                                <button
+                                  onClick={() => handlePaksaSelesai(p)}
+                                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold"
+                                >
+                                  Paksa Selesai
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -5940,6 +6087,41 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
 
                     <div className="flex items-center gap-2 flex-wrap justify-end">
                       <input type="file" ref={fileInputRef} onChange={handleImportExcel} accept=".xlsx,.xls" className="hidden" />
+                      <input type="file" ref={wordSoalInputRef} onChange={handleImportWordSoal} accept=".docx" className="hidden" />
+                      {/* Export Bank Soal Excel */}
+                      <button
+                        onClick={() => exportBankSoalToExcel(dataSoal, dataMapel.find(m => m.id_mapel === selectedMapel)?.nama_mapel || selectedMapel)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors min-h-[44px]"
+                        title="Export Bank Soal ke Excel (.xlsx)"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">file_download</span>
+                        <span className="hidden sm:inline">Export Soal</span>
+                      </button>
+                      {/* Cetak Naskah Soal */}
+                      <button
+                        onClick={() => setDokumenPrintModal({
+                          isOpen: true,
+                          mode: 'naskah_soal',
+                          jadwal: { nama_mapel: dataMapel.find(m => m.id_mapel === selectedMapel)?.nama_mapel || selectedMapel },
+                          peserta: [],
+                          soal: dataSoal || []
+                        })}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors min-h-[44px]"
+                        title="Cetak Naskah Soal"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">print</span>
+                        <span className="hidden sm:inline">Cetak</span>
+                      </button>
+                      {/* Import Word (.docx) */}
+                      <button
+                        onClick={() => !isSelectedMapelActive && wordSoalInputRef.current?.click()}
+                        disabled={isSelectedMapelActive}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed text-blue-700 dark:text-blue-300 transition-colors min-h-[44px]"
+                        title={isSelectedMapelActive ? 'Soal terkunci selama ujian berlangsung' : 'Import Soal dari Word (.docx)'}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">description</span>
+                        <span className="hidden sm:inline">Import Word</span>
+                      </button>
                       {/* Atur Bobot AKM */}
                       <button
                         onClick={() => setSkemaModal({ isOpen: true, id_mapel: selectedMapel })}
@@ -6811,6 +6993,14 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
                   >
                     <span className="material-symbols-outlined text-[18px]">upload_file</span>
                     <span className="hidden sm:inline">Import</span>
+                  </button>
+                  <button
+                    onClick={() => setPromoteModal({ isOpen: true, from_angkatan: '', to_angkatan: '', archive_lulus: false, isSubmitting: false })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 transition-colors min-h-[44px]"
+                    title="Kenaikan Kelas & Arsip Kelulusan Massal"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">upgrade</span>
+                    <span>Naik Kelas</span>
                   </button>
                   <button
                     onClick={() => openCreateModal('kelas')}
@@ -7867,6 +8057,92 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
           </div>
         </div>
       )}
+      {/* MODAL: WIZARD KENAIKAN KELAS & KELULUSAN MASSAL */}
+      {promoteModal.isOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+              <div>
+                <h3 className="font-bold text-base text-slate-800 dark:text-white">Kenaikan Kelas & Kelulusan Massal</h3>
+                <p className="text-xs text-slate-500">Promosikan siswa satu tingkat sekaligus atau arsipkan alumni</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPromoteModal({ isOpen: false, from_angkatan: '', to_angkatan: '', archive_lulus: false, isSubmitting: false })}
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-600"
+              >
+                <span className="material-symbols-outlined text-sm">close</span>
+              </button>
+            </div>
+            <form onSubmit={handlePromoteKelasSubmit} className="p-4 sm:p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tingkat Asal</label>
+                <select
+                  required
+                  value={promoteModal.from_angkatan}
+                  onChange={(e) => setPromoteModal(prev => ({ ...prev, from_angkatan: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                >
+                  <option value="">-- Pilih Tingkat Asal --</option>
+                  {Array.from(new Set([...(dataKelas || []).map(k => k.tingkat), ...(dataSiswa || []).map(s => s.angkatan)].filter(Boolean))).sort().map(t => (
+                    <option key={t} value={t}>Tingkat {t}</option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={promoteModal.archive_lulus}
+                  onChange={(e) => setPromoteModal(prev => ({ ...prev, archive_lulus: e.target.checked }))}
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
+                />
+                <span>Tandai sebagai Lulus / Arsip ALUMNI (tingkat akhir)</span>
+              </label>
+              {!promoteModal.archive_lulus && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tingkat Tujuan</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: XI atau XII atau 8 atau 9"
+                    value={promoteModal.to_angkatan}
+                    onChange={(e) => setPromoteModal(prev => ({ ...prev, to_angkatan: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 dark:bg-slate-900 text-xs sm:text-sm dark:text-white"
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setPromoteModal({ isOpen: false, from_angkatan: '', to_angkatan: '', archive_lulus: false, isSubmitting: false })}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={promoteModal.isSubmitting}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {promoteModal.isSubmitting ? 'Memproses...' : 'Terapkan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CETAK DOKUMEN UJIAN (DAFTAR HADIR, BERITA ACARA, NASKAH SOAL) */}
+      <DokumenUjianPrint
+        isOpen={dokumenPrintModal.isOpen}
+        onClose={() => setDokumenPrintModal({ isOpen: false, mode: 'daftar_hadir', jadwal: null, peserta: [], soal: [] })}
+        mode={dokumenPrintModal.mode}
+        schoolName={schoolName || user?.nama_sekolah || 'SEKOLAH'}
+        npsn={user?.npsn || ''}
+        jadwal={dokumenPrintModal.jadwal}
+        pesertaList={dokumenPrintModal.peserta}
+        soalList={dokumenPrintModal.soal}
+      />
     </div>
     </>
   );
