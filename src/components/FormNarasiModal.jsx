@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ReactQuill from 'react-quill';
+import { compressHtmlEmbeddedImages } from '../utils/imageHelper.js';
 
 const FormNarasiModal = ({ isOpen, data, onClose, onSave }) => {
   const modules = {
@@ -18,13 +19,14 @@ const FormNarasiModal = ({ isOpen, data, onClose, onSave }) => {
   }, [data, isOpen]);
   if (!isOpen) return null;
   
-  const handleSave = () => {
+  const handleSave = async () => {
     const plain = String(pertanyaan || '').replace(/<[^>]*>/g, '').trim();
     if (!plain) return alert('Isi narasi soal tidak boleh kosong.');
+    const sanitizedPertanyaan = await compressHtmlEmbeddedImages(pertanyaan);
     onSave({
       id_soal: data ? data.id_soal : null,
       tipe_soal: 'NARASI',
-      pertanyaan: pertanyaan,
+      pertanyaan: sanitizedPertanyaan,
       bobot: 0,
       kunci_jawaban: '-',
       opsi: '[]',

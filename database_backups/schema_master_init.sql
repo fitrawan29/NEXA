@@ -491,14 +491,14 @@ CREATE INDEX IF NOT EXISTS idx_soal_ujian_npsn ON public.soal_ujian (npsn);
 CREATE INDEX IF NOT EXISTS idx_soal_ujian_mapel_npsn_urutan ON public.soal_ujian (id_mapel, npsn, urutan, id_soal);
 CREATE INDEX IF NOT EXISTS idx_siswa_npsn_kelas ON public.siswa (npsn, kelas);
 
--- 5. REPLICA IDENTITY & SUPABASE REALTIME
-ALTER TABLE public.log_ujian REPLICA IDENTITY FULL;
-ALTER TABLE public.jadwal REPLICA IDENTITY FULL;
-ALTER TABLE public.pengumuman REPLICA IDENTITY FULL;
-ALTER TABLE public.sekolah REPLICA IDENTITY FULL;
-ALTER TABLE public.admin REPLICA IDENTITY FULL;
-ALTER TABLE public.absensi_ujian REPLICA IDENTITY FULL;
-ALTER TABLE public.pengawas_ruang REPLICA IDENTITY FULL;
+-- 5. REPLICA IDENTITY (DEFAULT agar hemat WAL/RAM di Supabase Free Tier)
+ALTER TABLE public.log_ujian REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.jadwal REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.pengumuman REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.sekolah REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.admin REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.absensi_ujian REPLICA IDENTITY DEFAULT;
+ALTER TABLE public.pengawas_ruang REPLICA IDENTITY DEFAULT;
 
 DO $$
 DECLARE
@@ -530,10 +530,32 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_status VARCHAR;
+    v_is_blocked BOOLEAN;
+    v_nilai_auto NUMERIC;
+    v_effective_nilai NUMERIC;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM public.log_ujian WHERE id_log = p_id_log) THEN
+    SELECT status_ujian, is_blocked, nilai_auto
+      INTO v_status, v_is_blocked, v_nilai_auto
+    FROM public.log_ujian
+    WHERE id_log = p_id_log
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'Log ujian dengan ID % tidak ditemukan.', p_id_log;
     END IF;
+
+    IF v_status = 'SELESAI' THEN
+        RETURN jsonb_build_object(
+            'success', true,
+            'already_submitted', true,
+            'nilai_auto', CASE WHEN COALESCE(v_is_blocked, false) THEN 0 ELSE COALESCE(v_nilai_auto, 0) END,
+            'message', 'Ujian sudah disubmit sebelumnya'
+        );
+    END IF;
+
+    v_effective_nilai := CASE WHEN COALESCE(v_is_blocked, false) THEN 0 ELSE COALESCE(p_nilai_auto, 0) END;
 
     DELETE FROM public.jawaban_siswa WHERE id_log = p_id_log;
 
@@ -560,7 +582,7 @@ BEGIN
 
     UPDATE public.log_ujian
     SET status_ujian = p_status_ujian,
-        nilai_auto = COALESCE(p_nilai_auto, 0),
+        nilai_auto = v_effective_nilai,
         waktu_selesai = COALESCE(waktu_selesai, timezone('utc'::text, now()))
     WHERE id_log = p_id_log;
 

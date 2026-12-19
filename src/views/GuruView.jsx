@@ -656,7 +656,8 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(() => {
+    const shouldPoll = activeTab === 'dashboard' || activeTab === 'jadwal' || activeTab === 'monitoring';
+    const interval = shouldPoll ? setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (activeTab === 'dashboard') {
         api('get_active_exam_tokens', {}).then(res => {
@@ -667,9 +668,9 @@ const GuruView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setIs
           if (resJadwal.status === 'success') setDataJadwal(resJadwal.data || []);
         }).catch(() => {});
       }
-    }, 60000);
+    }, 60000) : null;
     return () => {
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
       if (activeTokensTimerRef.current) clearTimeout(activeTokensTimerRef.current);
     };
   }, [activeTab, selectedMapel, selectedMonitoringJadwal]);

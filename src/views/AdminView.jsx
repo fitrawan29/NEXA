@@ -456,10 +456,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         ]);
         if (resMapel.status === 'success') setDataMapel(resMapel.data || []);
         if (resK.status === 'success') setDataKelas(resK.data || []);
-        if (selectedMapel) {
-          const resSoal = await api('get_soal_by_mapel', { id_mapel: selectedMapel });
-          if (resSoal.status === 'success') setDataSoal(resSoal.data || []);
-        }
+        // Catatan: get_soal_by_mapel dimuat oleh useEffect([selectedMapel, activeTab]) agar tidak double-fetch egress
       } else if (tab === 'logs') {
         const res = await api('get_audit_log', {});
         if (res.status === 'success') setDataAudit(res.data || []);
@@ -470,19 +467,21 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         const res = await api('get_pengumuman', { npsn: user.npsn });
         if (res.status === 'success') setDataPengumuman(res.data || []);
       } else if (tab === 'jadwal' || tab === 'monitoring') {
-        const res = await api('get_all_jadwal', {});
+        const [res, resMapel, resKelas, resGuru] = await Promise.all([
+          api('get_all_jadwal', {}),
+          api('get_all_mapel', {}),
+          api('get_kelas', {}),
+          api('get_guru', {})
+        ]);
         if (res.status === 'success') setDataJadwal(res.data || []);
-        const resMapel = await api('get_all_mapel', {});
         if (resMapel.status === 'success') setDataMapel(resMapel.data || []);
-        const resKelas = await api('get_kelas', {});
         if (resKelas.status === 'success') setDataKelas(resKelas.data || []);
-        const resGuru = await api('get_guru', {});
         if (resGuru.status === 'success') setDataGuru(resGuru.data || []);
 
-        if (selectedJadwal) {
+        if (tab === 'monitoring' && selectedJadwal) {
           const logRes = await api('monitoring_ujian', { id_jadwal: selectedJadwal });
           if (logRes.status === 'success') setDataLog(logRes.data || []);
-        } else {
+        } else if (tab === 'monitoring') {
           setDataLog([]);
         }
       }

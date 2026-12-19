@@ -13,6 +13,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Ping Supabase REST API (Prevent 7-day Auto-Pause)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          CLEAN_SB_URL="$(echo "$SUPABASE_URL" | tr -d '[:space:]' | tr -d '"'\'' | sed 's:/*$::')"
+          CLEAN_SB_KEY="$(echo "$SUPABASE_ANON_KEY" | tr -d '[:space:]' | tr -d '"'\'')"
+          if [ -n "$CLEAN_SB_URL" ] && [ -n "$CLEAN_SB_KEY" ]; then
+            echo "Sending keepalive GET request to Supabase REST API..."
+            curl -fsSL -m 30 \
+              -H "apikey: $CLEAN_SB_KEY" \
+              -H "Authorization: Bearer $CLEAN_SB_KEY" \
+              "$CLEAN_SB_URL/rest/v1/sekolah?select=npsn&limit=1" > /dev/null
+            echo "Supabase keepalive ping completed."
+          else
+            echo "::warning::SUPABASE_URL or SUPABASE_ANON_KEY secret is not configured. Add both in GitHub Repository Secrets to prevent Free Tier 7-day auto-pause."
+          fi
+
       - name: Ping deployed Vercel app
         env:
           VERCEL_APP_URL: ${{ secrets.VERCEL_APP_URL }}

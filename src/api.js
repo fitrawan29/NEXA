@@ -798,6 +798,23 @@ export { supabaseClient };
           cutoffIso = sundayStart.toISOString();
         }
 
+        // 0. Prefer server-side SQL RPC (0 egress) jika tersedia
+        try {
+          const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('archive_audit_logs_rpc', {
+            p_cutoff: cutoffIso
+          });
+          if (!rpcErr && rpcRes && rpcRes.status === 'success') {
+            return {
+              status: 'success',
+              message: 'Log mingguan berhasil dibersihkan.',
+              cutoff: cutoffIso,
+              auditPurged: rpcRes.auditPurged || 0
+            };
+          }
+        } catch (_) {
+          // Fallback ke mode client-side jika RPC belum diinstal
+        }
+
         // 1. Purge & Archive audit_log sebelum cutoff
         const { data: oldAuditLogs } = await supabaseClient
           .from('audit_log')
@@ -862,7 +879,30 @@ export { supabaseClient };
         switch (action) {
           // ================= AUTH =================
           case 'login': {
+            const trySecureLoginRpc = async (roleName, usernameVal, passwordVal, npsnVal = null) => {
+              try {
+                const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('auth_login_secure', {
+                  p_role: roleName,
+                  p_username: usernameVal,
+                  p_password: passwordVal,
+                  p_npsn: npsnVal
+                });
+                if (!rpcErr && rpcRes && rpcRes.status) {
+                  return rpcRes;
+                }
+              } catch (_) {}
+              return null;
+            };
+
             if (payload.role === 'super_admin') {
+              const secureRes = await trySecureLoginRpc('super_admin', payload.username, payload.password, null);
+              if (secureRes) {
+                if (secureRes.status !== 'success' || !secureRes.data) {
+                  return { status: 'error', message: 'Username atau password Super Admin salah.' };
+                }
+                data = { ...secureRes.data, role: 'super_admin' };
+                return { status: 'success', data };
+              }
               ({ data, error } = await supabaseClient
                 .from('super_admin')
                 .select('*')
@@ -870,8 +910,9 @@ export { supabaseClient };
                 .eq('password', payload.password)
                 .maybeSingle());
               if (error || !data) return { status: 'error', message: 'Username atau password Super Admin salah.' };
-              data.role = 'super_admin';
-              return { status: 'success', data };
+              const { password: _spw, ...safeSuperAdmin } = data;
+              safeSuperAdmin.role = 'super_admin';
+              return { status: 'success', data: safeSuperAdmin };
             }
 
             let schoolGasWebhook = '';
@@ -903,39 +944,57 @@ export { supabaseClient };
             if (payload.role === 'guru') {
               const loginId = (payload.username || payload.nip || '').trim();
               if (!loginId) return { status: 'error', message: 'Username / NIP wajib diisi.' };
-              ({ data, error } = await supabaseClient
-                .from('guru')
-                .select('*')
-                .eq('username', loginId)
-                .eq('password', payload.password)
-                .eq('npsn', payload.npsn)
-                .maybeSingle());
-              if (!data && !error) {
+              const secureRes = await trySecureLoginRpc('guru', loginId, payload.password, payload.npsn);
+              if (secureRes) {
+                if (secureRes.status !== 'success' || !secureRes.data) {
+                  return { status: 'error', message: 'Username / NIP, password, atau NPSN salah.' };
+                }
+                data = secureRes.data;
+              } else {
                 ({ data, error } = await supabaseClient
                   .from('guru')
                   .select('*')
-                  .eq('nip', loginId)
+                  .eq('username', loginId)
                   .eq('password', payload.password)
                   .eq('npsn', payload.npsn)
-                  .limit(1)
                   .maybeSingle());
+                if (!data && !error) {
+                  ({ data, error } = await supabaseClient
+                    .from('guru')
+                    .select('*')
+                    .eq('nip', loginId)
+                    .eq('password', payload.password)
+                    .eq('npsn', payload.npsn)
+                    .limit(1)
+                    .maybeSingle());
+                }
+                if (error || !data) return { status: 'error', message: 'Username / NIP, password, atau NPSN salah.' };
               }
-              if (error || !data) return { status: 'error', message: 'Username / NIP, password, atau NPSN salah.' };
-              data.role = 'guru';
-              data.nama_lengkap = data.nama_guru || data.nama_lengkap || '';
-              data.gas_drive_webhook = schoolGasWebhook;
-              return { status: 'success', data };
+              const { password: _gpw, ...safeGuru } = data;
+              safeGuru.role = 'guru';
+              safeGuru.nama_lengkap = safeGuru.nama_guru || safeGuru.nama_lengkap || '';
+              safeGuru.gas_drive_webhook = schoolGasWebhook;
+              return { status: 'success', data: safeGuru };
             }
 
             const table = payload.role === 'admin' ? 'admin' : 'siswa';
-            ({ data, error } = await supabaseClient
-              .from(table)
-              .select('*')
-              .eq('username', payload.username)
-              .eq('password', payload.password)
-              .eq('npsn', payload.npsn)
-              .maybeSingle());
-            if (error || !data) return { status: 'error', message: 'Username, password, atau NPSN salah.' };
+            const secureRes = await trySecureLoginRpc(payload.role, payload.username, payload.password, payload.npsn);
+            if (secureRes) {
+              if (secureRes.status !== 'success' || !secureRes.data) {
+                return { status: 'error', message: 'Username, password, atau NPSN salah.' };
+              }
+              data = secureRes.data;
+            } else {
+              ({ data, error } = await supabaseClient
+                .from(table)
+                .select('*')
+                .eq('username', payload.username)
+                .eq('password', payload.password)
+                .eq('npsn', payload.npsn)
+                .maybeSingle());
+              if (error || !data) return { status: 'error', message: 'Username, password, atau NPSN salah.' };
+            }
+            if (data && 'password' in data) delete data.password;
             
             // Periksa proteksi multi-login khusus Siswa
             if (payload.role === 'siswa') {
@@ -987,7 +1046,14 @@ export { supabaseClient };
                  const currentUuid = dbData.session_token.split('|')[0];
                  const payloadUuid = payload.session_token.split('|')[0];
                  if (currentUuid === payloadUuid) {
-                     return { status: 'success' };
+                     // Perbarui timestamp agar proteksi multi-login 3 menit tetap aktif
+                     const nowTrue = await getTrueNow();
+                     const refreshedToken = `${currentUuid}|${nowTrue.getTime()}`;
+                     await supabaseClient
+                       .from('siswa')
+                       .update({ session_token: refreshedToken })
+                       .eq('id_siswa', payload.id_siswa);
+                     return { status: 'success', session_token: refreshedToken };
                  }
              }
              return { status: 'error', session_conflict: true, message: 'Sesi tidak valid atau akun dibuka di perangkat lain.' };
@@ -1187,6 +1253,13 @@ export { supabaseClient };
 
           // ================= SUPERADMIN ANALYTICS =================
           case 'get_analytics': {
+            try {
+              const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('get_analytics_summary');
+              if (!rpcErr && rpcData && Array.isArray(rpcData.stats)) {
+                return { status: 'success', data: rpcData };
+              }
+            } catch (_) {}
+
             const [sekolahRes, siswaRes, guruRes, soalRes, activeRes] = await Promise.all([
               supabaseClient.from('sekolah').select('npsn, nama_sekolah'),
               supabaseClient.from('siswa').select('npsn'),
@@ -1283,7 +1356,7 @@ export { supabaseClient };
 
             const { data: allJadwalData } = await supabaseClient
               .from('jadwal')
-              .select('id_jadwal, npsn, id_mapel, id_guru, target_kelas, waktu_mulai, waktu_selesai, durasi_menit, token, status, guru(nama_guru), mata_pelajaran(nama_mapel)')
+              .select('id_jadwal, npsn, id_mapel, id_guru, target_kelas, waktu_mulai, waktu_selesai, durasi_menit, token_aktif, token_updated_at, guru(nama_guru), mata_pelajaran(nama_mapel)')
               .eq('npsn', payload.npsn);
             
             const now = await getTrueNow();
@@ -1305,7 +1378,7 @@ export { supabaseClient };
                   guru: j.guru,
                   waktu_mulai: j.waktu_mulai,
                   waktu_selesai: j.waktu_selesai,
-                  token: j.token
+                  token: j.token_aktif || j.token
                 }))
               }
             };
@@ -2173,9 +2246,24 @@ export { supabaseClient };
               }
             }
 
+            // Prefer SQL RPC (COUNT jawaban_siswa di Postgres, hemat >95% egress)
+            try {
+              const { data: rpcMon, error: rpcMonErr } = await supabaseClient.rpc('get_monitoring_summary', {
+                p_id_jadwal: payload.id_jadwal,
+                p_npsn: payload.npsn
+              });
+              if (!rpcMonErr && rpcMon && Array.isArray(rpcMon.logs)) {
+                let monLogs = rpcMon.logs;
+                if (teacherAlloc && !isUniversalAlloc(teacherAlloc)) {
+                  monLogs = monLogs.filter(l => isClassMatching(teacherAlloc, l));
+                }
+                return { status: 'success', data: monLogs };
+              }
+            } catch (_) {}
+
             ({ data, error } = await supabaseClient
               .from('log_ujian')
-              .select('*, siswa!inner(nama_lengkap, nisn, username, angkatan, kelas_paralel, kelas, npsn)')
+              .select('id_log, id_jadwal, id_siswa, waktu_login, waktu_selesai, status_ujian, pelanggaran, is_blocked, nilai_auto, nilai_uraian, pelanggaran_detail, siswa!inner(nama_lengkap, nisn, username, angkatan, kelas_paralel, kelas, npsn)')
               .eq('id_jadwal', payload.id_jadwal)
               .eq('siswa.npsn', payload.npsn));
             if (error) return { status: 'error', message: error.message };
@@ -2496,6 +2584,16 @@ export { supabaseClient };
             }
 
           case 'get_status_log_ujian': {
+            try {
+              const { data: rpcHb, error: rpcHbErr } = await supabaseClient.rpc('get_exam_heartbeat', {
+                p_id_log: payload.id_log,
+                p_session_token: payload.session_token || null
+              });
+              if (!rpcHbErr && rpcHb && rpcHb.status) {
+                return rpcHb;
+              }
+            } catch (_) {}
+
             const { data: log, error: logErr } = await supabaseClient
               .from('log_ujian')
               .select('id_log, id_jadwal, id_siswa, waktu_login, pelanggaran, is_blocked, status_ujian, nilai_auto')
@@ -2711,6 +2809,17 @@ export { supabaseClient };
           case 'cek_antrean_ujian': {
             const { id_log: qIdLog, id_jadwal: qIdJadwal, id_siswa: qIdSiswa } = payload;
             if (!qIdLog || !qIdJadwal) return { status: 'error', message: 'Parameter antrean tidak lengkap.' };
+
+            try {
+              const { data: rpcQ, error: rpcQErr } = await supabaseClient.rpc('check_exam_queue_atomic', {
+                p_id_log: qIdLog,
+                p_id_jadwal: qIdJadwal,
+                p_max_capacity: 50
+              });
+              if (!rpcQErr && rpcQ && rpcQ.status) {
+                return rpcQ;
+              }
+            } catch (_) {}
 
             const nowTrue = await getTrueNow();
             const { data: logItem, error: logErr } = await supabaseClient
@@ -3277,6 +3386,24 @@ export { supabaseClient };
             }
             const cutoffIso = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString();
 
+            // Prefer SQL RPC (0 egress, atomik, pakai waktu_selesai/waktu_login)
+            try {
+              const { data: rpcPurge, error: rpcPurgeErr } = await supabaseClient.rpc('purge_old_exam_data_rpc', {
+                p_npsn: effectiveNpsn,
+                p_older_than_days: olderThanDays
+              });
+              if (!rpcPurgeErr && rpcPurge && rpcPurge.status === 'success') {
+                const delCount = rpcPurge.deletedLogs || 0;
+                return {
+                  status: 'success',
+                  message: delCount > 0
+                    ? `Berhasil membersihkan ${delCount} sesi ujian selesai (lebih lama dari ${olderThanDays} hari).`
+                    : `Tidak ada sesi ujian selesai yang lebih lama dari ${olderThanDays} hari untuk dibersihkan.`,
+                  data: rpcPurge
+                };
+              }
+            } catch (_) {}
+
             const { data: jadwalRows, error: jErr } = await supabaseClient
               .from('jadwal')
               .select('id_jadwal')
@@ -3293,7 +3420,7 @@ export { supabaseClient };
                 .select('id_log')
                 .in('id_jadwal', jadwalIds)
                 .eq('status_ujian', 'SELESAI')
-                .lt('created_at', cutoffIso);
+                .lt('waktu_login', cutoffIso);
               if (lErr) return { status: 'error', message: lErr.message };
 
               const oldLogIds = (oldLogs || []).map(l => l.id_log).filter(Boolean);
@@ -4041,7 +4168,9 @@ export { supabaseClient };
     // Safe JSON parser — never throws, returns fallback on invalid input
     if (typeof window !== 'undefined') {
       window.fetchAPI = fetchAPI;
-      window.supabaseClient = supabaseClient;
+      if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV) {
+        window.supabaseClient = supabaseClient;
+      }
       window.safeJSONParse = (str, fallback) => {
         if (str === null || str === undefined || str === '') return fallback;
         try { return JSON.parse(str); } catch (e) { console.warn('safeJSONParse error:', e); return fallback; }

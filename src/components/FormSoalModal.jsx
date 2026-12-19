@@ -1,6 +1,6 @@
 import ReactQuill from 'react-quill';
 import React, { useState, useEffect, useRef } from 'react';
-import { compressImageFile } from '../utils/imageHelper.js';
+import { compressImageFile, compressHtmlEmbeddedImages } from '../utils/imageHelper.js';
 import { safeJSONParse } from './UI';
 import { normalizeTipeSoal } from '../utils/nexaBundle.js';
 import { fetchAPI } from '../api.js';
@@ -258,10 +258,11 @@ import { fetchAPI } from '../api.js';
       };
 
       const handleSave = async () => {
+        const sanitizedPertanyaan = await compressHtmlEmbeddedImages(pertanyaan);
         let payload = {
           id_soal: data ? data.id_soal : null,
           tipe_soal: tipe,
-          pertanyaan: pertanyaan,
+          pertanyaan: sanitizedPertanyaan,
           id_narasi: idNarasi,
           gambar: gambar,
           bobot: bobot,

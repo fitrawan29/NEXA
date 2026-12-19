@@ -313,6 +313,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
     if (!queueModal.isOpen || !queueModal.id_log || !queueModal.id_jadwal) return;
     let isCancelled = false;
     let timerId = null;
+    let latestPos = queueModal.position || 1;
 
     const pollQueue = async () => {
       try {
@@ -344,6 +345,7 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         }
 
         if (res.status === 'queued') {
+          if (res.position) latestPos = res.position;
           setQueueModal(prev => ({
             ...prev,
             position: res.position || prev.position,
@@ -356,11 +358,11 @@ const SiswaView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       }
 
       if (!isCancelled) {
-        const jitter = Math.floor(Math.random() * 1000) - 500;
+        const jitter = Math.floor(Math.random() * 1500) - 500;
         // Adaptive queue polling: slower intervals for higher queue positions to minimize Supabase query load
-        const curPos = queueModal.position || 1;
-        const baseDelay = curPos > 15 ? 9000 : curPos > 5 ? 6000 : 4000;
-        timerId = setTimeout(pollQueue, Math.max(3000, baseDelay + jitter));
+        const curPos = latestPos || 1;
+        const baseDelay = curPos > 15 ? 10000 : curPos > 5 ? 7000 : 4500;
+        timerId = setTimeout(pollQueue, Math.max(3500, baseDelay + jitter));
       }
     };
 
