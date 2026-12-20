@@ -13,8 +13,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ping All Supabase REST APIs (Prevent 7-day Auto-Pause)
+      - name: Ping All Supabase Databases (Prevent 7-day Auto-Pause)
         env:
+          SUPABASE_DATABASES_JSON: ${{ secrets.SUPABASE_DATABASES_JSON }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_URL_1: ${{ secrets.SUPABASE_URL_1 }}
@@ -26,33 +27,56 @@ jobs:
           SUPABASE_URL_4: ${{ secrets.SUPABASE_URL_4 }}
           SUPABASE_ANON_KEY_4: ${{ secrets.SUPABASE_ANON_KEY_4 }}
         run: |
-          ping_supabase() {
-            local LABEL="$1"
-            local RAW_URL="$2"
-            local RAW_KEY="$3"
-            local CLEAN_URL="$(echo "$RAW_URL" | tr -d '[:space:]' | tr -d '"'\'' | sed 's:/*$::')"
-            local CLEAN_KEY="$(echo "$RAW_KEY" | tr -d '[:space:]' | tr -d '"'\'')"
-            if [ -n "$CLEAN_URL" ] && [ -n "$CLEAN_KEY" ]; then
-              echo "[$LABEL] Sending keepalive GET request to Supabase REST API..."
-              curl -fsSL -m 30 \
-                -H "apikey: $CLEAN_KEY" \
-                -H "Authorization: Bearer $CLEAN_KEY" \
-                "$CLEAN_URL/rest/v1/sekolah?select=npsn&limit=1" > /dev/null
-              echo "[$LABEL] Keepalive OK."
-              return 0
-            fi
-            return 1
-          }
-
+          command -v jq >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq jq)
           PINGED=0
-          ping_supabase "Default DB" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" && PINGED=$((PINGED + 1)) || true
-          ping_supabase "Database 1" "$SUPABASE_URL_1" "$SUPABASE_ANON_KEY_1" && PINGED=$((PINGED + 1)) || true
-          ping_supabase "Database 2" "$SUPABASE_URL_2" "$SUPABASE_ANON_KEY_2" && PINGED=$((PINGED + 1)) || true
-          ping_supabase "Database 3" "$SUPABASE_URL_3" "$SUPABASE_ANON_KEY_3" && PINGED=$((PINGED + 1)) || true
-          ping_supabase "Database 4" "$SUPABASE_URL_4" "$SUPABASE_ANON_KEY_4" && PINGED=$((PINGED + 1)) || true
+
+          if [ -n "$SUPABASE_DATABASES_JSON" ]; then
+            command -v psql >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            COUNT=$(echo "$SUPABASE_DATABASES_JSON" | jq 'length')
+            for i in $(seq 0 $((COUNT - 1))); do
+              NAME=$(echo "$SUPABASE_DATABASES_JSON" | jq -r ".[$i].name // \"Database $((i + 1))\"")
+              DB_URL=$(echo "$SUPABASE_DATABASES_JSON" | jq -r ".[$i].url // empty")
+              if [ -n "$DB_URL" ]; then
+                echo "::add-mask::$DB_URL"
+                if [[ "$DB_URL" != *"sslmode="* ]]; then
+                  if [[ "$DB_URL" == *"?"* ]]; then DB_URL="${DB_URL}&sslmode=require"; else DB_URL="${DB_URL}?sslmode=require"; fi
+                fi
+                echo "[$NAME] Sending Postgres keepalive query..."
+                if psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "SELECT 1;" >/dev/null; then
+                  echo "[$NAME] Keepalive OK."
+                  PINGED=$((PINGED + 1))
+                else
+                  echo "::warning::[$NAME] Keepalive gagal."
+                fi
+              fi
+            done
+          else
+            ping_supabase() {
+              local LABEL="$1"
+              local RAW_URL="$2"
+              local RAW_KEY="$3"
+              local CLEAN_URL="$(echo "$RAW_URL" | tr -d '[:space:]' | tr -d '"'\'' | sed 's:/*$::')"
+              local CLEAN_KEY="$(echo "$RAW_KEY" | tr -d '[:space:]' | tr -d '"'\'')"
+              if [ -n "$CLEAN_URL" ] && [ -n "$CLEAN_KEY" ]; then
+                echo "[$LABEL] Sending keepalive GET request to Supabase REST API..."
+                curl -fsSL -m 30 \
+                  -H "apikey: $CLEAN_KEY" \
+                  -H "Authorization: Bearer $CLEAN_KEY" \
+                  "$CLEAN_URL/rest/v1/sekolah?select=npsn&limit=1" > /dev/null
+                echo "[$LABEL] Keepalive OK."
+                return 0
+              fi
+              return 1
+            }
+            ping_supabase "Default DB" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" && PINGED=$((PINGED + 1)) || true
+            ping_supabase "Database 1" "$SUPABASE_URL_1" "$SUPABASE_ANON_KEY_1" && PINGED=$((PINGED + 1)) || true
+            ping_supabase "Database 2" "$SUPABASE_URL_2" "$SUPABASE_ANON_KEY_2" && PINGED=$((PINGED + 1)) || true
+            ping_supabase "Database 3" "$SUPABASE_URL_3" "$SUPABASE_ANON_KEY_3" && PINGED=$((PINGED + 1)) || true
+            ping_supabase "Database 4" "$SUPABASE_URL_4" "$SUPABASE_ANON_KEY_4" && PINGED=$((PINGED + 1)) || true
+          fi
 
           if [ "$PINGED" -eq 0 ]; then
-            echo "::warning::Tidak ada secret SUPABASE_URL_1..3 / SUPABASE_ANON_KEY_1..3 yang terkonfigurasi."
+            echo "::warning::Tidak ada secret SUPABASE_DATABASES_JSON yang terkonfigurasi."
           else
             echo "Total $PINGED database Supabase berhasil di-ping."
           fi
