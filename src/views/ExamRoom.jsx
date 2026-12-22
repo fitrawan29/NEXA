@@ -1150,6 +1150,29 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
     </>
   );
 
+  // Keyboard navigation shortcuts (ArrowLeft, ArrowRight, R for ragu-ragu) outside text inputs
+  useEffect(() => {
+    const handleExamNavKeys = (e) => {
+      if (confirmModal.isOpen || isBlocked || isLoading || isSubmitting || soal.length === 0) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'ArrowRight' && currentIndex < soal.length - 1) {
+        e.preventDefault();
+        setCurrentIndex(prev => Math.min(soal.length - 1, prev + 1));
+      } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
+        e.preventDefault();
+        setCurrentIndex(prev => Math.max(0, prev - 1));
+      } else if ((e.key === 'r' || e.key === 'R') && soal[currentIndex]?.id_soal) {
+        e.preventDefault();
+        toggleRaguRagu(soal[currentIndex].id_soal);
+      }
+    };
+    window.addEventListener('keydown', handleExamNavKeys);
+    return () => window.removeEventListener('keydown', handleExamNavKeys);
+  }, [currentIndex, soal, confirmModal.isOpen, isBlocked, isLoading, isSubmitting]);
+
   if (isBlocked) {
     return (
       <div className="min-h-[100dvh] bg-rose-600 flex flex-col items-center justify-center p-6 text-center text-white space-y-4">
@@ -1279,29 +1302,6 @@ const ExamRoom = ({ user, jadwal, idLog, dataLog, showMessage, onFinish, isDarkM
       </div>
     </div>
   );
-
-  // Keyboard navigation shortcuts (ArrowLeft, ArrowRight, R for ragu-ragu) outside text inputs
-  useEffect(() => {
-    const handleExamNavKeys = (e) => {
-      if (confirmModal.isOpen || isBlocked || isSubmitting || soal.length === 0) return;
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-      if (e.key === 'ArrowRight' && currentIndex < soal.length - 1) {
-        e.preventDefault();
-        setCurrentIndex(prev => Math.min(soal.length - 1, prev + 1));
-      } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
-        e.preventDefault();
-        setCurrentIndex(prev => Math.max(0, prev - 1));
-      } else if ((e.key === 'r' || e.key === 'R') && soal[currentIndex]?.id_soal) {
-        e.preventDefault();
-        toggleRaguRagu(soal[currentIndex].id_soal);
-      }
-    };
-    window.addEventListener('keydown', handleExamNavKeys);
-    return () => window.removeEventListener('keydown', handleExamNavKeys);
-  }, [currentIndex, soal, confirmModal.isOpen, isBlocked, isSubmitting]);
 
   const currentNarasi = currentS?.id_narasi ? narasiMap[currentS.id_narasi] : null;
   const narasiContent = currentNarasi?.pertanyaan || currentNarasi?.konten || '';

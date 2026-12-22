@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 /**
  * Client-side Printable Exam Documents (0 MB Supabase Storage, 0 Egress).
@@ -21,6 +21,10 @@ const DokumenUjianPrint = ({
   const [ruangLabel, setRuangLabel] = useState('Ruang 01');
   const [pengawasName, setPengawasName] = useState('');
   const [catatanKejadian, setCatatanKejadian] = useState('Pelaksanaan ujian berjalan dengan tertib, aman, dan lancar.');
+
+  useEffect(() => {
+    setDocMode(mode);
+  }, [mode, isOpen]);
 
   if (!isOpen) return null;
 

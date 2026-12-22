@@ -335,7 +335,8 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         showMessage('Berhasil', res.message || 'Skema penilaian berhasil disimpan.', 'success');
         setSkemaModal({ isOpen: false, id_mapel: null });
         if (selectedMapel && targetMapelIds.includes(selectedMapel)) {
-          fetchSoal(selectedMapel);
+          const refreshSoal = await api('get_soal_by_mapel', { id_mapel: selectedMapel });
+          if (refreshSoal?.status === 'success') setDataSoal(refreshSoal.data || []);
         }
         await api('create_audit_log', {
           username: user.username,
@@ -355,7 +356,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
     if (skemaModal.isOpen && skemaModal.id_mapel) {
       let isMounted = true;
       setIsAdminMapelSkemaLoading(true);
-      api('get_soal_mapel', { id_mapel: skemaModal.id_mapel, npsn: user?.npsn }).then(res => {
+      api('get_soal_by_mapel', { id_mapel: skemaModal.id_mapel, npsn: user?.npsn }).then(res => {
         if (!isMounted) return;
         const soals = res?.data || [];
         const adminRow = soals.find(s => s.id_soal === 'SKEMA_ADMIN_' + skemaModal.id_mapel) ||
@@ -1257,7 +1258,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
       if (res?.status === 'success') {
         showMessage('Pembersihan Selesai', res.message || 'Data ujian lama berhasil dibersihkan.', 'success');
         setPurgeModal({ isOpen: false, olderThanDays: 90, confirmText: '', isPurging: false });
-        if (typeof loadDashboardData === 'function') loadDashboardData();
+        fetchData(activeTab);
       } else {
         showMessage('Gagal Membersihkan Data', res?.message || 'Terjadi kesalahan saat membersihkan data lama.', 'error');
         setPurgeModal(prev => ({ ...prev, isPurging: false }));
