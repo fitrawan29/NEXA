@@ -8137,7 +8137,7 @@ const AdminView = ({ user, onLogout, onUpdateUser, showMessage, isDarkMode, setI
         isOpen={dokumenPrintModal.isOpen}
         onClose={() => setDokumenPrintModal({ isOpen: false, mode: 'daftar_hadir', jadwal: null, peserta: [], soal: [] })}
         mode={dokumenPrintModal.mode}
-        schoolName={schoolName || user?.nama_sekolah || 'SEKOLAH'}
+        schoolName={kopSettings?.nama_sekolah || user?.nama_sekolah || 'SEKOLAH'}
         npsn={user?.npsn || ''}
         jadwal={dokumenPrintModal.jadwal}
         pesertaList={dokumenPrintModal.peserta}
